@@ -1,24 +1,23 @@
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from config import LOG_LEVEL
 from exceptions import AppError
 from models import ErrorResponse, FieldError
+from request_id import RequestIDMiddleware, setup_logging
 from routes import router
 
-import logging
-from config import LOG_LEVEL
-
-
-logging.basicConfig(
-    level=LOG_LEVEL,
-    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-)
+setup_logging(LOG_LEVEL)
 
 logger = logging.getLogger("lead_api")
 
 app = FastAPI(title="Lead Intelligence API", version="0.2.0")
+app.add_middleware(RequestIDMiddleware)
 app.include_router(router)
+
 
 
 @app.exception_handler(AppError)
@@ -46,9 +45,19 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
 
 @app.exception_handler(Exception)
 async def unhandled_error_handler(request: Request, exc: Exception):
-    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    request_id = getattr(request.state, "request_id", "-")
+    logger.exception(
+        "Unhandled error on %s %s",
+        request.method,
+        request.url.path,
+        extra={"request_id": request_id},
+    )
     body = ErrorResponse(
         error_code="INTERNAL_ERROR",
         message="Something went wrong on our side.",
     )
-    return JSONResponse(status_code=500, content=body.model_dump())
+    return JSONResponse(
+        status_code=500,
+        content=body.model_dump(),
+        headers={"X-Request-ID": request_id},
+    )
