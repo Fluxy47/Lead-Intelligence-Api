@@ -3,8 +3,8 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter
 
-from exceptions import DisposableEmailError, LowEffortMessageError
-from models import ErrorResponse, LeadRequest, LeadResponse
+from app.exceptions import DisposableEmailError, LowEffortMessageError
+from app.schemas import ErrorResponse, LeadRequest, LeadResponse
 
 import logging
 

@@ -4,11 +4,11 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from config import LOG_LEVEL
-from exceptions import AppError
-from models import ErrorResponse, FieldError
-from request_id import RequestIDMiddleware, setup_logging
-from routes import router
+from app.config import LOG_LEVEL
+from app.exceptions import AppError
+from app.schemas import ErrorResponse, FieldError
+from app.request_id import RequestIDMiddleware, setup_logging
+from app.routes import router
 
 setup_logging(LOG_LEVEL)
 
