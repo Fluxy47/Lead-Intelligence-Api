@@ -3,4 +3,5 @@ __pycache__/
 *.pyc
 .env
 .pytest_cache/
-.vscode/
+.vscode/.env.postgres
+.env.postgres

@@ -12,6 +12,23 @@ services:
     volumes:
       - n8n_data:/home/node/.n8n
 
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: leads_postgres
+    restart: unless-stopped
+    env_file:
+      - .env.postgres
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - leads_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   n8n_data:
     external: true
+  leads_pg_data:
