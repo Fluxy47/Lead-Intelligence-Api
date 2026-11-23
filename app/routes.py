@@ -1,36 +1,15 @@
-import uuid
-from datetime import datetime, timezone
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, Request
+from sqlalchemy.orm import Session
 
-from app.exceptions import DisposableEmailError, LowEffortMessageError
+from app.db.session import get_session
 from app.schemas import ErrorResponse, LeadRequest, LeadResponse
-
-import logging
-
-
-logger = logging.getLogger("lead_api")
+from app.services import leads as lead_service
 
 router = APIRouter(tags=["leads"])
 
-DISPOSABLE_DOMAINS = {
-    "mailinator.com",
-    "tempmail.com",
-    "guerrillamail.com",
-    "10minutemail.com",
-    "throwawaymail.com",
-}
-
-
-def is_disposable_email(email: str) -> bool:
-    domain = email.split("@")[-1].lower()
-    return domain in DISPOSABLE_DOMAINS
-
-def is_low_effort_message(message: str) -> bool:
-    # Drop all whitespace, then check how many distinct characters remain.
-    # 0 distinct = whitespace only, 1 distinct = one repeated character.
-    compact = "".join(message.split())
-    return len(set(compact)) <= 1
+SessionDep = Annotated[Session, Depends(get_session)]
 
 
 @router.post(
@@ -42,23 +21,15 @@ def is_low_effort_message(message: str) -> bool:
         422: {"model": ErrorResponse, "description": "Request validation failed"},
     },
 )
-def create_lead(lead: LeadRequest):
-    if is_disposable_email(lead.email):
-        logger.warning("Rejected lead: disposable email (%s)", lead.email)
-        raise DisposableEmailError()
-
-    if is_low_effort_message(lead.message):
-        logger.warning("Rejected lead: low-effort message from %s", lead.email)
-        raise LowEffortMessageError()
-
-    lead_id = str(uuid.uuid4())
-    logger.info("Lead created: %s (%s)", lead_id, lead.email)
-
+def create_lead(request: Request, lead: LeadRequest, session: SessionDep):
+    row = lead_service.create_lead(
+        session, lead, request_id=request.state.request_id
+    )
     return LeadResponse(
-        lead_id=lead_id,
-        name=lead.name,
-        email=lead.email,
-        company=lead.company,
-        message=lead.message,
-        received_at=datetime.now(timezone.utc),
+        lead_id=str(row.lead_id),
+        name=row.name,
+        email=row.email,
+        company=row.company,
+        message=row.message,
+        received_at=row.received_at,
     )

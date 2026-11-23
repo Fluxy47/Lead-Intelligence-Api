@@ -5,3 +5,5 @@ __pycache__/
 .pytest_cache/
 .vscode/.env.postgres
 .env.postgres
+
+.env.admin
