@@ -31,7 +31,7 @@
       "typeVersion": 4.5,
       "position": [
         224,
-        144
+        816
       ],
       "id": "9b000153-6194-45c0-ae7f-6a484877d507",
       "name": "HTTP Request",
@@ -49,7 +49,7 @@
       "typeVersion": 2.1,
       "position": [
         0,
-        144
+        816
       ],
       "id": "1670058c-720f-46e9-a0ef-b855ecbcbdfc",
       "name": "Webhook",
@@ -125,7 +125,7 @@
       "typeVersion": 3.4,
       "position": [
         448,
-        32
+        320
       ],
       "id": "c2fdd4b2-b098-49fb-b061-90eb4a56e68b",
       "name": "Switch"
@@ -135,7 +135,7 @@
         "respondWith": "json",
         "responseBody": "={{ $json.body }}",
         "options": {
-          "responseCode": 200
+          "responseCode": "={{ $json.statusCode }}"
         }
       },
       "type": "n8n-nodes-base.respondToWebhook",
@@ -159,7 +159,7 @@
       "typeVersion": 1.5,
       "position": [
         672,
-        48
+        432
       ],
       "id": "f63a7950-dc5f-44e1-822c-666d897dc101",
       "name": "respond-rejected"
@@ -176,10 +176,322 @@
       "typeVersion": 1.5,
       "position": [
         672,
-        240
+        864
       ],
       "id": "0ed620e5-e776-4299-aa97-e97ec99d93d8",
       "name": "respond-failed"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0CL5FUT4S1",
+          "mode": "id"
+        },
+        "text": "=Lead accepted and persisted\n\nlead_id: {{ $json.body.lead_id }}\nrequest_id: {{ $execution.id }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        672,
+        48
+      ],
+      "id": "6060247e-2543-4d03-9c88-fc2850dfc56b",
+      "name": "Slack-Accepted",
+      "webhookId": "68ce4b6b-41e6-4421-9184-e1dd7ac30df3",
+      "credentials": {
+        "slackApi": {
+          "id": "rfuRoqFt1CgYxrD1",
+          "name": "Slack account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const j = $input.item.json;\nconst b = j.body || {};\n\nreturn {\n  json: {\n    request_id: String($execution.id),\n    http_status: Number(j.statusCode),\n    error_code: b.error_code ?? 'UNKNOWN',\n    message: b.message ?? '',\n    details: JSON.stringify(Array.isArray(b.details) ? b.details : []),\n  },\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        240
+      ],
+      "id": "e5586982-a2a3-44f6-a5c7-aee02d582e6f",
+      "name": "prep-rejected"
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "rejected_leads",
+          "mode": "list",
+          "cachedResultName": "rejected_leads"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "request_id",
+              "displayName": "request_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "http_status",
+              "displayName": "http_status",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_code",
+              "displayName": "error_code",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "details",
+              "displayName": "details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "logged_at",
+              "displayName": "logged_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        896,
+        336
+      ],
+      "id": "42ea4c3d-e722-498a-ac5a-1662e5f5f66b",
+      "name": "insert-rejected",
+      "credentials": {
+        "postgres": {
+          "id": "HjXscrVCH6wnPEBG",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0CL5FUT4S1",
+          "mode": "id"
+        },
+        "text": "=Lead rejected\n\nrequest_id: {{ $json.request_id }}\nstatus: {{ $json.http_status }} | code: {{ $json.error_code }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        896,
+        144
+      ],
+      "id": "8a746ce8-b823-4481-892a-79723c8573fa",
+      "name": "slack-rejected",
+      "webhookId": "88f01c6b-741f-4973-9147-7e53d3f9fe04",
+      "credentials": {
+        "slackApi": {
+          "id": "rfuRoqFt1CgYxrD1",
+          "name": "Slack account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const j = $input.item.json;\n\nlet reason;\nif (j.statusCode !== undefined) {\n  reason = `HTTP_${j.statusCode}`;\n  if (j.body && j.body.error_code) reason += `:${j.body.error_code}`;\n} else {\n  const e = j.error;\n  reason =\n    (e && (e.code || e.name || e.message)) ||\n    (typeof e === 'string' ? e : 'NO_RESPONSE');\n}\n\nreturn {\n  json: {\n    request_id: String($execution.id),\n    upstream_status: j.statusCode ?? null,\n    reason: String(reason).slice(0, 200),\n  },\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        672
+      ],
+      "id": "039e393f-a4da-4367-9c35-59545c4472c3",
+      "name": "prep-failed"
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "failures",
+          "mode": "list",
+          "cachedResultName": "failures"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "request_id",
+              "displayName": "request_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "upstream_status",
+              "displayName": "upstream_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "logged_at",
+              "displayName": "logged_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        896,
+        528
+      ],
+      "id": "b90cde6e-bd53-4417-b17f-bf871beb9668",
+      "name": "insert-failed",
+      "credentials": {
+        "postgres": {
+          "id": "HjXscrVCH6wnPEBG",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0CL5FUT4S1",
+          "mode": "id"
+        },
+        "text": "=Upstream failure\n\nrequest_id: {{ $json.request_id }}\nstatus: {{ $json.upstream_status ?? 'no response' }} | reason: {{ $json.reason }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        896,
+        768
+      ],
+      "id": "06794d4d-e438-40c9-a97a-d0bd8a9ce5f4",
+      "name": "slack-failed",
+      "webhookId": "50cbbde7-16d6-45a5-bffd-50c459b24656",
+      "credentials": {
+        "slackApi": {
+          "id": "rfuRoqFt1CgYxrD1",
+          "name": "Slack account"
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "pinData": {},
@@ -196,6 +508,11 @@
         [
           {
             "node": "respond-failed",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "prep-failed",
             "type": "main",
             "index": 0
           }
@@ -220,11 +537,21 @@
             "node": "respond-accepted",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Slack-Accepted",
+            "type": "main",
+            "index": 0
           }
         ],
         [
           {
             "node": "respond-rejected",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "prep-rejected",
             "type": "main",
             "index": 0
           }
@@ -234,8 +561,65 @@
             "node": "respond-failed",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "prep-failed",
+            "type": "main",
+            "index": 0
           }
         ]
+      ]
+    },
+    "respond-accepted": {
+      "main": [
+        []
+      ]
+    },
+    "prep-rejected": {
+      "main": [
+        [
+          {
+            "node": "insert-rejected",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "slack-rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "insert-rejected": {
+      "main": [
+        []
+      ]
+    },
+    "slack-rejected": {
+      "main": [
+        []
+      ]
+    },
+    "prep-failed": {
+      "main": [
+        [
+          {
+            "node": "insert-failed",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "slack-failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "insert-failed": {
+      "main": [
+        []
       ]
     }
   },
@@ -244,7 +628,7 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "d926b617-cf24-4067-b305-d9a9623f1455",
+  "versionId": "9c20d955-8500-4985-921d-06237f6a80a7",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "ba9420d11f0d7ddc4494035c46f7a75a0e4e0154f8816b6b7b2e58f8f512cf1e"
