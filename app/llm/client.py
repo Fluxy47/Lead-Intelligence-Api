@@ -1,0 +1,144 @@
+"""Transport client for an OpenAI-style chat completions endpoint.
+
+This module sends a request and classifies what comes back. It knows nothing
+about leads, prompts, or schemas. Failure types live in app.llm.exceptions.
+"""
+
+import time
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+
+from app.llm.exceptions import (
+    LLMAuthError,
+    LLMConnectionError,
+    LLMEmptyResponseError,
+    LLMIncompleteResponseError,
+    LLMMalformedResponseError,
+    LLMRateLimitError,
+    LLMRequestError,
+    LLMServerError,
+    LLMTimeoutError,
+)
+
+
+@dataclass(frozen=True)
+class LLMResponse:
+    content: str
+    model: str
+    prompt_tokens: int | None
+    completion_tokens: int | None
+    latency_seconds: float
+    provider_request_id: str | None
+
+
+def _parse_retry_after(value: str | None) -> float | None:
+    """Parse a Retry-After header given in seconds. The HTTP-date form is not supported."""
+    if value is None:
+        return None
+    try:
+        seconds = float(value)
+    except ValueError:
+        return None
+    return seconds if seconds >= 0 else None
+
+
+def _raise_for_status(response: httpx.Response) -> None:
+    status = response.status_code
+    detail = f"Provider returned HTTP {status}: {response.text[:200]}"
+
+    if status in (401, 403):
+        raise LLMAuthError(detail)
+    if status == 429:
+        retry_after = _parse_retry_after(response.headers.get("Retry-After"))
+        raise LLMRateLimitError(detail, retry_after=retry_after)
+    if status >= 500:
+        raise LLMServerError(detail)
+    raise LLMRequestError(detail)
+
+
+class LLMClient:
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        model: str,
+        api_url: str,
+        timeout_seconds: float,
+        max_completion_tokens: int,
+        http: httpx.Client | None = None,
+    ) -> None:
+        self._api_key = api_key
+        self._model = model
+        self._api_url = api_url
+        self._timeout_seconds = timeout_seconds
+        self._max_completion_tokens = max_completion_tokens
+        self._http = http if http is not None else httpx.Client()
+        self._owns_http = http is None
+
+    def close(self) -> None:
+        if self._owns_http:
+            self._http.close()
+
+    def complete(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        response_format: dict[str, Any] | None = None,
+        temperature: float = 0.0,
+    ) -> LLMResponse:
+        payload: dict[str, Any] = {
+            "model": self._model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_completion_tokens": self._max_completion_tokens,
+        }
+        if response_format is not None:
+            payload["response_format"] = response_format
+
+        headers = {"Authorization": f"Bearer {self._api_key}"}
+
+        start = time.perf_counter()
+        try:
+            response = self._http.post(
+                self._api_url,
+                json=payload,
+                headers=headers,
+                timeout=self._timeout_seconds,
+            )
+        except httpx.TimeoutException as exc:  # must come before TransportError
+            raise LLMTimeoutError(f"LLM request timed out: {exc!r}") from exc
+        except httpx.TransportError as exc:
+            raise LLMConnectionError(f"LLM connection failed: {exc!r}") from exc
+        latency = time.perf_counter() - start
+
+        if not response.is_success:
+            _raise_for_status(response)
+
+        try:
+            body = response.json()
+            choice = body["choices"][0]
+            content = choice["message"].get("content")
+            finish_reason = choice["finish_reason"]
+            usage = body.get("usage") or {}
+            model = body.get("model", self._model)
+            request_id = body.get("id")
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
+            raise LLMMalformedResponseError(
+                f"Unexpected response body: {response.text[:200]}"
+            ) from exc
+
+        if finish_reason != "stop":
+            raise LLMIncompleteResponseError(f"Generation stopped early: finish_reason={finish_reason!r}")
+        if not content:
+            raise LLMEmptyResponseError("Model returned empty content")
+
+        return LLMResponse(
+            content=content,
+            model=model,
+            prompt_tokens=usage.get("prompt_tokens"),
+            completion_tokens=usage.get("completion_tokens"),
+            latency_seconds=latency,
+            provider_request_id=request_id,
+        )

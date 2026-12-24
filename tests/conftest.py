@@ -25,7 +25,7 @@ if not _db_name.endswith("_test"):
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 
 
-@pytest.fixture(scope="session", autouse=True)
+@pytest.fixture(scope="session")
 def migrated_database() -> None:
     cfg = Config(str(ROOT / "alembic.ini"))
     cfg.set_main_option("script_location", str(ROOT / "migrations"))

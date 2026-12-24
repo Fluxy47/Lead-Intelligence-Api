@@ -23,3 +23,4 @@ class LowEffortMessageError(AppError):
             error_code="LOW_EFFORT_MESSAGE",
             message="Message must contain meaningful content, not repeated characters.",
         )
+
