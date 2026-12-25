@@ -42,7 +42,7 @@ flowchart LR
 
 1. Send a good lead and a bad lead, then look at the tables:
    ```powershell
-   docker exec leads_postgres psql -U lead_admin -d lead_intelligence -c "SELECT * FROM rejected_leads"
+   .venv\Scripts\python -m scripts.local_db sql "SELECT * FROM rejected_leads"
    ```
 2. On the laptop, stop the API and send a lead. You should get `502` and a row in `failures`.
 

@@ -49,7 +49,10 @@ flowchart TD
 | `app/llm/provider.py` | Builds one shared Groq client | Reuses connections, and tests can swap in a fake |
 | `app/services/analysis.py` | Runs the analysis and saves success or failure | Joins the LLM code to the database |
 | `migrations/versions/1fc45b873914_add_lead_analyses.py` | Creates the `lead_analyses` table | The database upgrade for this phase |
-| `scripts/setup_local.py` | Creates the settings files, database and users | One command instead of a page of manual steps |
+| `scripts/bootstrap.py` | One command that builds the environment, sets up and checks | A new machine is ready without a page of manual steps |
+| `scripts/local_db.py` | Runs Postgres as a normal program | This PC can't run Docker |
+| `scripts/groq_key.py` | Asks for the key, tests it with Groq and saves it | Bad input is caught at the prompt, not three steps later |
+| `scripts/setup_local.py` | Creates the settings files, database and users | Every machine is set up the same way |
 | `scripts/verify_phase3.py` | Sends real leads through Groq and Postgres and prints pass or fail | Unit tests use a fake LLM. This proves the real thing |
 | `tests/test_lead_analysis.py` | Tests for success, LLM failure and database failure | Proves a lead is never lost |
 
@@ -94,7 +97,7 @@ Cost of one lead = `prompt_tokens` x input price + `completion_tokens` x output 
 2. Put a wrong `GROQ_API_KEY` in `.env`, restart and send a lead. You should still get `201`, with `analysis_status: failed`. Put the right key back.
 3. Look at what was stored:
    ```powershell
-   docker exec leads_postgres psql -U lead_admin -d lead_intelligence -c "SELECT status, lead_score, intent, error_type, attempts, prompt_tokens, completion_tokens, latency_ms FROM lead_analyses"
+   .venv\Scripts\python -m scripts.local_db sql "SELECT status, lead_score, intent, error_type, attempts, prompt_tokens, completion_tokens, latency_ms FROM lead_analyses"
    ```
 4. Change the scoring rules in `SYSTEM_PROMPT` (`app/llm/analyzer.py`), set `PROMPT_VERSION` to `v2` and send the same leads again.
 
@@ -109,6 +112,6 @@ Cost of one lead = `prompt_tokens` x input price + `completion_tokens` x output 
 ## Known limits
 
 - The caller waits for the LLM. At high volume, scoring would move to a background queue.
-- Failed analyses aren't retried later. Phase 4's daily digest will list them.
+- Failed analyses aren't retried automatically. Phase 4 adds a command that rescores them.
 - The same lead sent twice is saved twice.
 - Scores haven't been compared with human judgement yet.

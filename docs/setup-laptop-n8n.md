@@ -1,32 +1,68 @@
-# Setup on the laptop: Slack and n8n
+# Laptop checklist
 
-The workflow is already built: `n8n/lead-intake.json`. You import it and connect your accounts.
+Everything that has to happen on the laptop is in this file. Work from top to bottom and tick things off.
 
-It was run in n8n 2.39.10 against the real API and Postgres, covering a scored lead, LLM outage, LLM timeout, both rejections, a wrong secret and a stopped API. In that run Groq and Slack were stand-ins, so those two are what you are checking here.
+- [ ] 1. Get the code
+- [ ] 2. Check your secrets
+- [ ] 3. Set up the database and run the checks
+- [ ] 4. Start n8n and the API
+- [ ] 5. Slack
+- [ ] 6. Import the lead workflow and connect it
+- [ ] 7. Test the lead workflow
+- [ ] 8. Import the daily digest
+- [ ] 9. Take screenshots for the case study
 
-## 1. Get the code and the API running
+**What is already tested:** both workflows ran in n8n 2.39.10 against the real API and Postgres, including when things break. Groq and Slack were stand-ins in those runs. Real Groq is confirmed on the PC, so what you are proving here is real Slack and your own n8n.
+
+Run all commands in PowerShell, in the project folder.
+
+## 1. Get the code
 
 ```powershell
+git status
 git pull
 ```
 
-Follow steps 1 to 4 of [setup-pc.md](setup-pc.md) on the laptop. It has its own database and its own `.env` files. If the laptop still has those files and the database from phase 2, the script keeps them.
+If `git status` lists changed files, save them first with `git stash`, then pull. `git pull` never touches your `.env` files.
 
-Then start n8n:
+If git says "dubious ownership", run the `git config --global --add safe.directory ...` line it prints.
+
+## 2. Check your secrets
+
+Your old `.env`, `.env.admin` and `.env.postgres` should still be here, because git ignores them.
+
+- Open `.env` and check that `GROQ_API_KEY` has a real key. A separate key for the laptop is best, so you can delete one without breaking the other. Get it at https://console.groq.com under **API Keys**.
+- The laptop's database passwords are different from the PC's. That is fine, because each machine has its own database.
+- Never copy secrets through git or chat. Use a password manager such as Bitwarden.
+
+## 3. Set up the database and run the checks
+
+Open Docker Desktop and wait until it is running. Then:
+
+```powershell
+py -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m scripts.setup_local --docker
+.venv\Scripts\python -m scripts.verify_phase3
+.venv\Scripts\python -m scripts.verify_phase4
+```
+
+Always add `--docker` to `setup_local` on the laptop. It keeps existing `.env` files and creates only the missing ones.
+
+You want `10 of 10` and `7 of 7`. One check may say `[SKIP] n8n permissions` if your `.env` is from phase 2, and then you want `5 of 5`.
+
+The backup check downloads the Postgres tools once, which can take a few minutes.
+
+## 4. Start n8n and the API
 
 ```powershell
 docker compose up -d
+.venv\Scripts\python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-Start the API so n8n's container can reach it:
+Leave that window open. `0.0.0.0` lets n8n's container reach the API. If Windows Firewall asks, allow private networks.
 
-```powershell
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
-
-If Windows Firewall asks, allow private networks.
-
-## 2. Slack
+## 5. Slack
 
 Skip this if your phase 2 Slack credential still works in n8n.
 
@@ -37,17 +73,14 @@ Skip this if your phase 2 Slack credential still works in n8n.
 5. In Slack, open your alerts channel and type `/invite @Lead Alerts`. A bot can't post to a channel it hasn't joined.
 6. Click the channel name. The channel ID is at the bottom and starts with `C`.
 
-## 3. Import the workflow
+## 6. Import the lead workflow and connect it
+
+This replaces the version you tested in phase 2. The new one shows the score in Slack and waits 30 seconds instead of 10.
 
 1. Open http://localhost:5678.
 2. Open your old `lead-intake` workflow and unpublish (deactivate) it. Two live workflows can't share the webhook path `lead`.
 3. Create a new workflow. In the menu at the top right choose **Import from file** and pick `n8n/lead-intake.json`.
-
-## 4. Connect credentials
-
-If your `.env` is from phase 2 and lacks `WEBHOOK_SECRET` or `N8N_LOGGER_PASSWORD`, keep using the credentials already saved in n8n.
-
-If this is the same n8n you used in phase 2, they may already be connected. Otherwise open each node and create them:
+4. Open the nodes below and check that each has its credential. If this is the same n8n as in phase 2, they may already be connected.
 
 | Credential | Nodes | Values |
 | --- | --- | --- |
@@ -55,15 +88,15 @@ If this is the same n8n you used in phase 2, they may already be connected. Othe
 | Postgres | `insert-rejected`, `insert-failed` | Host `leads_postgres`, port `5432`, database `lead_intelligence`, user `n8n_logger`, password: `N8N_LOGGER_PASSWORD` from `.env`, SSL off |
 | Slack (access token) | `Slack-Accepted`, `slack-rejected`, `slack-failed` | The `xoxb-` token |
 
+If your `.env` is from phase 2 and lacks `WEBHOOK_SECRET` or `N8N_LOGGER_PASSWORD`, keep using the credentials already saved in n8n.
+
 The Postgres host is the container's name, not `localhost`. Inside a container, `localhost` means that container.
 
-If you use a different channel, change the channel ID in all three Slack nodes.
+If you use a different channel, change the channel ID in all three Slack nodes. Save, then publish (activate) the workflow.
 
-Save, then publish (activate) the workflow.
+## 7. Test the lead workflow
 
-## 5. Test
-
-Use `curl.exe`, because plain `curl` can mean something else in PowerShell. Replace `SECRET`.
+Open a second PowerShell window in the project folder. Use `curl.exe`, because plain `curl` can mean something else in PowerShell. Replace `SECRET`.
 
 ```powershell
 curl.exe -i -X POST http://localhost:5678/webhook/lead -H "Content-Type: application/json" -H "X-Webhook-Secret: SECRET" --data-binary "@tests/fixtures/lead.json"
@@ -75,12 +108,37 @@ curl.exe -i -X POST http://localhost:5678/webhook/lead -H "Content-Type: applica
 | Throwaway email | Use `lead_disposable.json` | `400`, a `rejected_leads` row, Slack "Lead rejected" |
 | Malformed | Use `lead-invalid.json` | `422`, a `rejected_leads` row, Slack "Lead rejected" |
 | Wrong secret | Change `SECRET` | `403`, nothing saved |
-| LLM down | Wrong `GROQ_API_KEY`, restart the API | `201` without a score, Slack "not scored" |
+| LLM down | Put a wrong `GROQ_API_KEY` in `.env`, restart the API | `201` without a score, Slack "not scored" |
 | API down | Stop the API | `502`, a `failures` row, Slack "Upstream failure" |
 
-Take screenshots of the workflow and the Slack messages. You will use them in the case study.
+Put the right Groq key back afterwards, restart the API, and score the lead that was missed:
 
-## How the nodes connect
+```powershell
+.venv\Scripts\python -m scripts.rescore_failed
+```
+
+## 8. Import the daily digest
+
+1. Create a new workflow, choose **Import from file** and pick `n8n/daily-digest.json`.
+2. Connect the same Postgres credential to `read-digest`, and the same Slack credential to `slack-digest` and `slack-digest-failed`. Change the channel ID if yours is different.
+3. Click **Execute workflow**. The digest should appear in Slack.
+4. Publish it. It then runs every day at 9:00 (Asia/Karachi) while the laptop, Docker and n8n are running.
+
+If `read-digest` says permission denied, run `.venv\Scripts\python -m scripts.setup_local --docker` again.
+
+## 9. Take screenshots for the case study
+
+- Both workflows on the n8n canvas
+- A "Lead accepted" message with a score, a "Lead rejected" and an "Upstream failure"
+- The daily digest in Slack
+
+Use made-up leads only, so no real person's data appears.
+
+# Reference
+
+You only need this part to understand the workflows or fix a node. The import sets it all.
+
+## Lead workflow
 
 ```mermaid
 flowchart LR
@@ -100,10 +158,6 @@ flowchart LR
   PF --> SF[slack-failed]
 ```
 
-## What each node does
-
-You only need this to understand the workflow or fix a node. The import sets it all.
-
 | Node | Key settings | Why |
 | --- | --- | --- |
 | `Webhook` | POST, path `lead`, Header Auth, respond using a Respond to Webhook node | Only callers with the secret get in |
@@ -114,3 +168,13 @@ You only need this to understand the workflow or fix a node. The import sets it 
 | `prep-rejected`, `prep-failed` | Code nodes that build the row to insert | Column names must match the table |
 | `insert-rejected`, `insert-failed` | Insert into `rejected_leads` / `failures`, map automatically, continue on error | A logging problem can't break the reply |
 | Slack nodes | Post to the channel, continue on error | No personal data, only IDs, codes and scores |
+
+## Daily digest workflow
+
+| Node | Key settings | Why |
+| --- | --- | --- |
+| `every-morning-9` | Schedule, daily, hour 9 | Starts the workflow |
+| `read-digest` | Execute query `SELECT * FROM daily_digest`, on error: continue using error output | One row holds everything |
+| `format-digest` | Code node that builds the message and escapes user text | Keeps the message readable and safe |
+| `slack-digest` | Posts `{{ $json.text }}` | The morning message |
+| `slack-digest-failed` | Posts a short warning | Silence would look like "no leads" |

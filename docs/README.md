@@ -7,8 +7,9 @@ Read the phase reports in order. Each one ends with exercises and questions. If 
 | [phase-1-api.md](phase-1-api.md) | The FastAPI service: validation, business rules, errors, logging |
 | [phase-2-n8n-postgres.md](phase-2-n8n-postgres.md) | The n8n workflow, Postgres, roles, migrations, failure handling |
 | [phase-3-llm.md](phase-3-llm.md) | LLM scoring: prompt, validated output, retries, storage |
+| [phase-4-database.md](phase-4-database.md) | Daily digest, indexes, backup and restore, pgvector |
 | [setup-pc.md](setup-pc.md) | Groq key, database and running the API (no n8n needed) |
-| [setup-laptop-n8n.md](setup-laptop-n8n.md) | Slack app, importing the workflow, testing it, plus every node's settings |
+| [setup-laptop-n8n.md](setup-laptop-n8n.md) | **Laptop checklist.** Everything to do on the laptop: code, secrets, Slack, both workflows, tests |
 
 ## Progress
 
@@ -16,9 +17,9 @@ Read the phase reports in order. Each one ends with exercises and questions. If 
 | --- | --- |
 | 1. API | Done |
 | 2. n8n + Postgres | Done |
-| 3. LLM scoring | Code done and tested. Still needs a live Groq check and a real Slack check |
-| 4. Database depth | Next |
-| 5. RAG assistant | |
+| 3. LLM scoring | Done. Checked with real Groq. The new workflow still needs importing on the laptop |
+| 4. Database depth | Code done. The digest still needs a real Slack check on the laptop |
+| 5. RAG assistant | Next |
 | 6. RAG evaluation | |
 | 7. Sales agent with approval | |
 | 8. Integration | |

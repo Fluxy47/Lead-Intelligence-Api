@@ -38,7 +38,7 @@ The key design point is separating two kinds of non-success:
 
 ### n8n workflow
 
-The workflow is exported at `n8n/lead-intake.json`.
+The workflow is exported at `n8n/lead-intake.json`. A second one, `n8n/daily-digest.json`, posts a ranked summary to Slack every morning.
 
 - **Request ID:** the n8n execution ID is sent to the API as `X-Request-ID` and stored with every log row, so an API record, an n8n execution and a Slack alert can be matched.
 - **HTTP Request node:** `fullResponse` and `neverError` are on, so 4xx/5xx responses arrive as data to route on instead of crashing the workflow. Timeout is 30 s, longer than the API's worst-case LLM budget. The node's error output catches the no-response cases (connection refused, timeout).
@@ -56,7 +56,7 @@ PostgreSQL 16 (pgvector image) with four tables, managed by Alembic:
 | `rejected_leads` | n8n (`n8n_logger` role) | `request_id`, `http_status`, `error_code`, `message`, `details` (JSONB) |
 | `failures`       | n8n (`n8n_logger` role) | `request_id`, `upstream_status` (nullable), `reason`                    |
 
-Least-privilege roles: `lead_api` has `INSERT, SELECT` on `leads` and `lead_analyses`; `n8n_logger` has `INSERT, SELECT` on `rejected_leads` and `failures`. Migrations run as a separate admin role.
+Least-privilege roles: `lead_api` has `INSERT, SELECT` on `leads` and `lead_analyses`; `n8n_logger` has `INSERT, SELECT` on `rejected_leads` and `failures`, plus `SELECT` on the `daily_digest` view, which holds no names, emails or messages. Migrations run as a separate admin role.
 
 ## Setup
 
@@ -72,7 +72,7 @@ copy .env.example .env      # Windows
 # cp .env.example .env      # macOS/Linux
 ```
 
-Fill in the database settings and `GROQ_API_KEY` in `.env`. Step-by-step guides: [PC setup](docs/setup-pc.md) and [Slack + n8n setup](docs/setup-laptop-n8n.md).
+Fill in the database settings and `GROQ_API_KEY` in `.env`. Without Docker, `python scripts/bootstrap.py` sets up everything except n8n. Step-by-step guides: [PC setup](docs/setup-pc.md) and [Slack + n8n setup](docs/setup-laptop-n8n.md).
 
 ### Database and n8n
 
@@ -230,8 +230,8 @@ Part of a 9-week build.
 | 1    | Python-as-software + HTTP/API                  | Done   |
 | 2    | n8n production patterns + Postgres foundations | Done   |
 | 3    | LLM APIs: structured output, retry-on-invalid  | Done   |
-| 4    | Postgres depth + pgvector readiness            | Next   |
-| 5    | RAG foundations                                |        |
+| 4    | Postgres depth + pgvector readiness            | Done   |
+| 5    | RAG foundations                                | Next   |
 | 6    | RAG evaluation                                 |        |
 | 7    | Tool calling, first agent loop                 |        |
 | 8    | Integration                                    |        |

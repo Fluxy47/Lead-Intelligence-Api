@@ -1,0 +1,166 @@
+{
+  "name": "daily-digest",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "64e5b275-0a0a-42af-a6e3-01a6547d72f3",
+      "name": "every-morning-9"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM daily_digest",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        224,
+        0
+      ],
+      "id": "9c20e2d9-815d-4187-b929-4fb805fe72e8",
+      "name": "read-digest",
+      "credentials": {
+        "postgres": {
+          "id": "HjXscrVCH6wnPEBG",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const digest = $input.first().json;\nconst escape = (value) =>\n  String(value ?? '')\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;');\nconst priority = (digest.priority_leads ?? []).map(\n  (lead, index) =>\n    `${index + 1}. ${lead.score}/100 - ${escape(lead.company || 'No company')} - ${lead.action}\\n    ${lead.lead_id}`\n);\nconst lines = [\n  '*Lead digest, last 24 hours*',\n  '',\n  `Leads: ${digest.leads} (${digest.hot} hot) | average score: ${digest.average_score ?? '-'}`,\n  `Rejected: ${digest.rejected} | failures: ${digest.failures} | tokens: ${digest.tokens}`,\n];\nif (Number(digest.unscored) > 0) {\n  lines.push(`Not scored: ${digest.unscored}. Run: python -m scripts.rescore_failed`);\n}\nlines.push('', '*Contact first*', ...(priority.length ? priority : ['Nothing urgent.']));\nreturn [{ json: { text: lines.join('\\n') } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        -96
+      ],
+      "id": "28a028ae-7a07-4235-acdf-491e993520d0",
+      "name": "format-digest"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0CL5FUT4S1",
+          "mode": "id"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        672,
+        -96
+      ],
+      "id": "9f0bf6ed-ed28-4e30-9096-2d8c576776db",
+      "name": "slack-digest",
+      "webhookId": "765859ab-d93c-4227-ae19-bd36813956a7",
+      "credentials": {
+        "slackApi": {
+          "id": "rfuRoqFt1CgYxrD1",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0CL5FUT4S1",
+          "mode": "id"
+        },
+        "text": "=Daily digest failed. The database could not be read.\n\nexecution: {{ $execution.id }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        448,
+        112
+      ],
+      "id": "31a6e6a7-cfba-4089-80c6-d560ad37c87e",
+      "name": "slack-digest-failed",
+      "webhookId": "fa06890f-4305-47c8-b4f0-7ebb729d2e92",
+      "credentials": {
+        "slackApi": {
+          "id": "rfuRoqFt1CgYxrD1",
+          "name": "Slack account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "every-morning-9": {
+      "main": [
+        [
+          {
+            "node": "read-digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "read-digest": {
+      "main": [
+        [
+          {
+            "node": "format-digest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "slack-digest-failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "format-digest": {
+      "main": [
+        [
+          {
+            "node": "slack-digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "id": "DailyDigest00001",
+  "tags": []
+}

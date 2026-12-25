@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Identity,
+    Index,
     Integer,
     MetaData,
     Text,
@@ -37,7 +38,7 @@ class Lead(Base):
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     lead_id: Mapped[uuid.UUID] = mapped_column(unique=True)
     request_id: Mapped[str] = mapped_column(Text)
-    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     name: Mapped[str] = mapped_column(Text)
     email: Mapped[str] = mapped_column(Text)
     company: Mapped[str | None] = mapped_column(Text)
@@ -60,10 +61,11 @@ class LeadAnalysisRecord(Base):
             " OR (status = 'failed' AND lead_score IS NULL AND error_type IS NOT NULL)",
             name="status_matches_fields",
         ),
+        Index("ix_lead_analyses_lead_id_created_at", "lead_id", "created_at"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
-    lead_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("leads.lead_id"), index=True)
+    lead_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("leads.lead_id"))
     status: Mapped[str] = mapped_column(Text)
     lead_score: Mapped[int | None] = mapped_column(Integer)
     intent: Mapped[str | None] = mapped_column(Text)
@@ -77,7 +79,7 @@ class LeadAnalysisRecord(Base):
     completion_tokens: Mapped[int | None] = mapped_column(Integer)
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
+        DateTime(timezone=True), server_default=func.now(), index=True
     )
 
 
@@ -93,7 +95,7 @@ class RejectedLead(Base):
     message: Mapped[str] = mapped_column(Text)
     details: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB)
     logged_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
+        DateTime(timezone=True), server_default=func.now(), index=True
     )
 
 
@@ -107,5 +109,5 @@ class Failure(Base):
     upstream_status: Mapped[int | None] = mapped_column(Integer)
     reason: Mapped[str | None] = mapped_column(Text)
     logged_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
+        DateTime(timezone=True), server_default=func.now(), index=True
     )
