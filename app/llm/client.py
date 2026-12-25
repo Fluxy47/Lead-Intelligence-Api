@@ -14,6 +14,7 @@ from app.llm.exceptions import (
     LLMAuthError,
     LLMConnectionError,
     LLMEmptyResponseError,
+    LLMGenerationError,
     LLMIncompleteResponseError,
     LLMMalformedResponseError,
     LLMRateLimitError,
@@ -55,6 +56,8 @@ def _raise_for_status(response: httpx.Response) -> None:
         raise LLMRateLimitError(detail, retry_after=retry_after)
     if status >= 500:
         raise LLMServerError(detail)
+    if status == 400 and "json_validate_failed" in response.text:
+        raise LLMGenerationError(detail)
     raise LLMRequestError(detail)
 
 

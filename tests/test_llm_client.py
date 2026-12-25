@@ -9,6 +9,7 @@ from app.llm.exceptions import (
     LLMConnectionError,
     LLMEmptyResponseError,
     LLMError,
+    LLMGenerationError,
     LLMIncompleteResponseError,
     LLMMalformedResponseError,
     LLMRateLimitError,
@@ -111,6 +112,16 @@ def test_http_errors_are_classified(status, error_type):
 
     with pytest.raises(error_type):
         client.complete(MESSAGES)
+
+
+def test_schema_generation_failure_is_retryable():
+    body = {"error": {"code": "json_validate_failed", "message": "Failed to generate JSON"}}
+    client = make_client(lambda request: httpx.Response(400, json=body))
+
+    with pytest.raises(LLMGenerationError) as exc_info:
+        client.complete(MESSAGES)
+
+    assert exc_info.value.retryable is True
 
 
 def test_rate_limit_exposes_retry_after_seconds():

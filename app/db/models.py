@@ -1,7 +1,17 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, Identity, Integer, MetaData, Text, func
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Identity,
+    Integer,
+    MetaData,
+    Text,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -33,6 +43,40 @@ class Lead(Base):
     company: Mapped[str | None] = mapped_column(Text)
     message: Mapped[str] = mapped_column(Text)
     logged_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class LeadAnalysisRecord(Base):
+    """One LLM analysis run for a lead, including failed runs. Written by the API."""
+
+    __tablename__ = "lead_analyses"
+    __table_args__ = (
+        CheckConstraint("status IN ('succeeded', 'failed')", name="status_valid"),
+        CheckConstraint("lead_score BETWEEN 0 AND 100", name="score_range"),
+        CheckConstraint(
+            "(status = 'succeeded' AND lead_score IS NOT NULL AND intent IS NOT NULL"
+            " AND reason IS NOT NULL AND recommended_action IS NOT NULL AND error_type IS NULL)"
+            " OR (status = 'failed' AND lead_score IS NULL AND error_type IS NOT NULL)",
+            name="status_matches_fields",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    lead_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("leads.lead_id"), index=True)
+    status: Mapped[str] = mapped_column(Text)
+    lead_score: Mapped[int | None] = mapped_column(Integer)
+    intent: Mapped[str | None] = mapped_column(Text)
+    reason: Mapped[str | None] = mapped_column(Text)
+    recommended_action: Mapped[str | None] = mapped_column(Text)
+    error_type: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(Text)
+    prompt_version: Mapped[str] = mapped_column(Text)
+    attempts: Mapped[int] = mapped_column(Integer)
+    prompt_tokens: Mapped[int | None] = mapped_column(Integer)
+    completion_tokens: Mapped[int | None] = mapped_column(Integer)
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
 

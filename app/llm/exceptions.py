@@ -35,6 +35,12 @@ class LLMAuthError(LLMError):
     """401/403: bad or unauthorized key. Retrying cannot fix this."""
 
 
+class LLMGenerationError(LLMError):
+    """400 json_validate_failed: the model broke the schema on this run. A new run can succeed."""
+
+    retryable = True
+
+
 class LLMRequestError(LLMError):
     """Other 4xx: our request is wrong. Retrying the same request cannot fix this."""
 

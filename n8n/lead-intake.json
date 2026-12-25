@@ -24,7 +24,7 @@
               "neverError": true
             }
           },
-          "timeout": 10000
+          "timeout": 30000
         }
       },
       "type": "n8n-nodes-base.httpRequest",
@@ -189,7 +189,7 @@
           "value": "C0CL5FUT4S1",
           "mode": "id"
         },
-        "text": "=Lead accepted and persisted\n\nlead_id: {{ $json.body.lead_id }}\nrequest_id: {{ $execution.id }}",
+        "text": "=Lead accepted{{ ($json.body.analysis?.lead_score ?? 0) >= 80 ? ' - HOT LEAD' : '' }}\n\nscore: {{ $json.body.analysis ? $json.body.analysis.lead_score + '/100' : 'not scored (LLM failed)' }}\nintent: {{ $json.body.analysis?.intent ?? '-' }} | action: {{ $json.body.analysis?.recommended_action ?? '-' }}\nlead_id: {{ $json.body.lead_id }}\nrequest_id: {{ $execution.id }}",
         "otherOptions": {
           "includeLinkToWorkflow": false
         }

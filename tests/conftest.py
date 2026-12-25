@@ -23,6 +23,7 @@ if not _db_name.endswith("_test"):
 # Must run before anything imports app.config. load_dotenv() never overrides
 # variables that are already set, so this beats the value in .env.
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+os.environ["GROQ_API_KEY"] = "test-key-never-sent"
 
 
 @pytest.fixture(scope="session")
@@ -40,8 +41,47 @@ def clean_tables(migrated_database: None) -> None:
 
     with engine.begin() as connection:
         connection.execute(
-            text("TRUNCATE leads, rejected_leads, failures RESTART IDENTITY")
+            text("TRUNCATE lead_analyses, leads, rejected_leads, failures RESTART IDENTITY")
         )
+
+
+class FakeLLM:
+    """Stands in for Groq so tests never use the network. Set `error` to simulate an outage."""
+
+    def __init__(self) -> None:
+        self.error: Exception | None = None
+        self.calls = 0
+
+    def complete(self, messages, *, response_format=None, temperature=0.0):
+        """Return a fixed valid analysis, or raise the configured error."""
+        from app.llm.client import LLMResponse
+
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        return LLMResponse(
+            content=(
+                '{"lead_score": 85, "intent": "purchase_inquiry", '
+                '"reason": "Clear need.", "recommended_action": "contact_immediately"}'
+            ),
+            model="fake-model",
+            prompt_tokens=100,
+            completion_tokens=20,
+            latency_seconds=0.25,
+            provider_request_id="fake-1",
+        )
+
+
+@pytest.fixture(autouse=True)
+def fake_llm() -> Iterator[FakeLLM]:
+    """Replace the real LLM client in every test."""
+    from app.llm.provider import get_llm_client
+    from app.main import app
+
+    fake = FakeLLM()
+    app.dependency_overrides[get_llm_client] = lambda: fake
+    yield fake
+    app.dependency_overrides.pop(get_llm_client, None)
 
 
 @pytest.fixture

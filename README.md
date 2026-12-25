@@ -1,6 +1,6 @@
 # Lead Intelligence API
 
-A FastAPI service that validates, processes and persists inbound sales leads, fronted by an n8n workflow that handles routing, failure logging and Slack alerts. Built as the foundation for a larger AI-automation pipeline: later stages add LLM-based lead classification, RAG company research and agentic outreach drafting. This service is the entry point every one of them calls.
+A FastAPI service that validates, scores and stores inbound sales leads, using an LLM for scoring, fronted by an n8n workflow that handles routing, failure logging and Slack alerts. Built as the foundation for a larger AI-automation pipeline: later stages add RAG company research and agentic outreach drafting. This service is the entry point every one of them calls.
 
 ## What it does
 
@@ -9,7 +9,8 @@ A FastAPI service that validates, processes and persists inbound sales leads, fr
 - Rejects malformed input (invalid email, missing fields, message too short) — `422`
 - Rejects disposable/throwaway email addresses — `400`
 - Rejects low-effort messages (e.g. repeated characters) — `400`
-- On success, persists the lead to PostgreSQL and returns it with a generated ID and timestamp — `201`
+- On success, saves the lead to PostgreSQL, scores it with an LLM and returns both — `201`
+- If the LLM fails, the lead is still saved and returned with `analysis_status: "failed"`
 
 Errors return a consistent JSON shape regardless of cause.
 
@@ -19,7 +20,8 @@ Errors return a consistent JSON shape regardless of cause.
 caller
   │  POST /webhook/lead   (header: X-Webhook-Secret)
   ▼
-n8n webhook ──► HTTP Request ──► FastAPI ──► PostgreSQL (leads)
+n8n webhook ──► HTTP Request ──► FastAPI ──► PostgreSQL (leads, lead_analyses)
+                    │              └──► Groq LLM (score, intent, reason, action)
                     │
                     ├─ 2xx ───────────► respond with API status/body + Slack "accepted"
                     ├─ 400 / 422 ─────► respond with API status/body
@@ -39,21 +41,22 @@ The key design point is separating two kinds of non-success:
 The workflow is exported at `n8n/lead-intake.json`.
 
 - **Request ID:** the n8n execution ID is sent to the API as `X-Request-ID` and stored with every log row, so an API record, an n8n execution and a Slack alert can be matched.
-- **HTTP Request node:** `fullResponse` and `neverError` are on, so 4xx/5xx responses arrive as data to route on instead of crashing the workflow. Timeout is 10 s. The node's error output catches the no-response cases (connection refused, timeout).
+- **HTTP Request node:** `fullResponse` and `neverError` are on, so 4xx/5xx responses arrive as data to route on instead of crashing the workflow. Timeout is 30 s, longer than the API's worst-case LLM budget. The node's error output catches the no-response cases (connection refused, timeout).
 - **Logging and alerts run in parallel with the response**, not before it, and all are set to continue on fail. A Slack or logging problem cannot delay or break the caller's response.
 - **No PII in logs or alerts.** `rejected_leads` and `failures` store metadata only. Slack messages carry IDs and status codes, never name, email or message text. Rejection `details` hold only the field name and the API's validation message; the API does not echo submitted values.
 
 ### Database
 
-PostgreSQL 16 (pgvector image) with three tables, managed by Alembic:
+PostgreSQL 16 (pgvector image) with four tables, managed by Alembic:
 
 | Table            | Written by              | Contents                                                                |
 | ---------------- | ----------------------- | ----------------------------------------------------------------------- |
 | `leads`          | API (`lead_api` role)   | Accepted leads                                                          |
+| `lead_analyses`  | API (`lead_api` role)   | LLM result or failure, model, prompt version, tokens, latency           |
 | `rejected_leads` | n8n (`n8n_logger` role) | `request_id`, `http_status`, `error_code`, `message`, `details` (JSONB) |
 | `failures`       | n8n (`n8n_logger` role) | `request_id`, `upstream_status` (nullable), `reason`                    |
 
-Least-privilege roles: `lead_api` has `INSERT, SELECT` on `leads`; `n8n_logger` has `INSERT, SELECT` on `rejected_leads` and `failures`. Migrations run as a separate admin role.
+Least-privilege roles: `lead_api` has `INSERT, SELECT` on `leads` and `lead_analyses`; `n8n_logger` has `INSERT, SELECT` on `rejected_leads` and `failures`. Migrations run as a separate admin role.
 
 ## Setup
 
@@ -69,7 +72,7 @@ copy .env.example .env      # Windows
 # cp .env.example .env      # macOS/Linux
 ```
 
-Fill in the database settings in `.env`.
+Fill in the database settings and `GROQ_API_KEY` in `.env`. Step-by-step guides: [PC setup](docs/setup-pc.md) and [Slack + n8n setup](docs/setup-laptop-n8n.md).
 
 ### Database and n8n
 
@@ -80,8 +83,8 @@ alembic upgrade head        # run as the admin role
 
 Then, as the admin role, run the role bootstrap once and the grants after migrations:
 
-1. Roles: `<path-to-roles-sql>` (passwords are passed with `psql -v`, never stored in the file)
-2. Grants: `<path-to-grants-sql>` (safe to re-run)
+1. Roles: `sql/roles.sql` (passwords are passed with `psql -v`, never stored in the file)
+2. Grants: `sql/grants.sql` (safe to re-run)
 
 n8n runs at `http://localhost:5678`. Import `n8n/lead-intake.json`, then:
 
@@ -121,7 +124,14 @@ curl -i -X POST http://127.0.0.1:8000/lead \
   "email": "ali@example.com",
   "company": null,
   "message": "Interested in your services",
-  "received_at": "2026-10-05T12:00:00+00:00"
+  "received_at": "2026-10-05T12:00:00+00:00",
+  "analysis_status": "succeeded",
+  "analysis": {
+    "lead_score": 35,
+    "intent": "general_question",
+    "reason": "General interest without scope, budget or timeline.",
+    "recommended_action": "request_more_info"
+  }
 }
 ```
 
@@ -195,7 +205,7 @@ Each scenario was triggered deliberately and the response, database rows and Sla
 | Disposable email                       | `400` + error body           | `rejected_leads` row, `details` is `[]` (no PII)        | rejected               |
 | API stopped                            | `502`                        | `failures` row: status NULL, `ECONNREFUSED`             | failed                 |
 | API restarted                          | `201` + lead                 | row in `leads`                                          | accepted               |
-| PostgreSQL stopped, API up             | `502` after the 10 s timeout | no row (the log table is on the same, unreachable DB)   | failed, `ECONNABORTED` |
+| PostgreSQL stopped, API up             | `502` after the n8n timeout (10 s then, 30 s now) | no row (the log table is on the same, unreachable DB)   | failed, `ECONNABORTED` |
 | `lead_api` `INSERT` on `leads` revoked | `502`                        | `failures` row: status `500`, `HTTP_500:INTERNAL_ERROR` | failed                 |
 | Grant restored                         | `201` + lead                 | row in `leads`                                          | accepted               |
 
@@ -204,12 +214,12 @@ When the database itself is down, Slack is the only record of the failure. That 
 ## Known limitations
 
 - **No duplicate protection.** The API generates `lead_id`, so the same payload sent twice creates two leads. n8n does not retry, so it will not create duplicates itself, but a caller that retries can.
-- **Ambiguous timeouts.** n8n gives up after 10 s. If the API commits just after that, the caller sees a `502` and a `failures` row even though the lead was saved. The proper fix is an idempotency key.
-- **Slow failure when PostgreSQL is unreachable.** The API hangs longer than n8n's 10 s timeout instead of failing fast. A short connection timeout on the SQLAlchemy engine would turn this into an immediate `500`.
+- **Ambiguous timeouts.** n8n gives up after 30 s. If the API commits just after that, the caller sees a `502` and a `failures` row even though the lead was saved. The proper fix is an idempotency key.
+- **Slow failure when PostgreSQL is unreachable.** The API hangs for up to 10 s (`connect_timeout`) instead of failing fast. A short connection timeout on the SQLAlchemy engine would turn this into an immediate `500`.
 
 ## Tech stack
 
-FastAPI, Pydantic, SQLAlchemy 2 (psycopg 3), Alembic, PostgreSQL 16 + pgvector, Docker Compose, n8n, Slack, pytest + TestClient, python-dotenv
+FastAPI, Groq (gpt-oss-120b), Pydantic, SQLAlchemy 2 (psycopg 3), Alembic, PostgreSQL 16 + pgvector, Docker Compose, n8n, Slack, pytest + TestClient, python-dotenv
 
 ## Roadmap
 
@@ -219,8 +229,8 @@ Part of a 9-week build.
 | ---- | ---------------------------------------------- | ------ |
 | 1    | Python-as-software + HTTP/API                  | Done   |
 | 2    | n8n production patterns + Postgres foundations | Done   |
-| 3    | LLM APIs: structured output, retry-on-invalid  | Next   |
-| 4    | Postgres depth + pgvector readiness            |        |
+| 3    | LLM APIs: structured output, retry-on-invalid  | Done   |
+| 4    | Postgres depth + pgvector readiness            | Next   |
 | 5    | RAG foundations                                |        |
 | 6    | RAG evaluation                                 |        |
 | 7    | Tool calling, first agent loop                 |        |

@@ -81,7 +81,7 @@ def test_database_failure_returns_internal_error():
                 "/lead", json=VALID_LEAD, headers={"X-Request-ID": "test-req-fail"}
             )
     finally:
-        app.dependency_overrides.clear()
+        app.dependency_overrides.pop(get_session, None)
         dead_engine.dispose()
 
     assert response.status_code == 500
