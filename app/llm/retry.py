@@ -1,4 +1,4 @@
-"""Retry policy around lead analysis.
+"""Retry policy around LLM tasks.
 
 One attempts budget covers both failure families:
 - retryable transport failures (timeout, connection, 429, 5xx): retried after a backoff delay
@@ -10,6 +10,7 @@ import random
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from typing import TypeVar
 
 from app.llm.analyzer import AnalysisResult, CompletionClient, analyze_lead
 from app.llm.exceptions import (
@@ -18,6 +19,9 @@ from app.llm.exceptions import (
     LLMInvalidOutputError,
     LLMRateLimitError,
 )
+
+
+T = TypeVar("T")
 
 
 @dataclass(frozen=True)
@@ -59,20 +63,18 @@ def _backoff_delay(
     return rng(0.0, ceiling)  # full jitter
 
 
-def analyze_lead_with_retry(
-    client: CompletionClient,
-    *,
-    message: str,
-    company: str | None,
+def run_with_retry(
+    attempt_once: Callable[[list[dict[str, str]]], T],
     policy: RetryPolicy = RetryPolicy(),
+    *,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
     rng: Callable[[float, float], float] = random.uniform,
-) -> AnalysisResult:
-    """Analyze a lead, retrying within the policy's budget.
+) -> tuple[T, int]:
+    """Run an LLM task until it works or the budget is used up. Returns the result and attempts.
 
-    Returns the result with `attempts` set. Every failure of the LLM layer surfaces
-    as LLMAnalysisFailedError; exceptions that are not LLMError are not caught.
+    `attempt_once` receives the feedback messages to append to its prompt. Every failure of the
+    LLM layer surfaces as LLMAnalysisFailedError; other exceptions are not caught.
     """
     started = clock()
     feedback: list[dict[str, str]] = []
@@ -80,9 +82,8 @@ def analyze_lead_with_retry(
 
     for attempt in range(1, policy.max_attempts + 1):
         try:
-            result = analyze_lead(client, message=message, company=company, extra_messages=feedback)
-            return replace(result, attempts=attempt)
-        except LLMInvalidOutputError as exc:  # must come before LLMError: it is a subclass
+            return attempt_once(feedback), attempt
+        except LLMInvalidOutputError as exc:
             last_error = exc
             feedback = _feedback_messages(exc)
             delay = 0.0
@@ -103,9 +104,32 @@ def analyze_lead_with_retry(
         if delay > 0:
             sleep(delay)
 
-    assert last_error is not None  # the loop body ran at least once and always sets it
+    assert last_error is not None
     raise LLMAnalysisFailedError(
-        f"Analysis failed after {attempt} attempt(s): {last_error}",
+        f"Failed after {attempt} attempt(s): {last_error}",
         attempts=attempt,
         last_error=last_error,
     ) from last_error
+
+
+def analyze_lead_with_retry(
+    client: CompletionClient,
+    *,
+    message: str,
+    company: str | None,
+    policy: RetryPolicy = RetryPolicy(),
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+    rng: Callable[[float, float], float] = random.uniform,
+) -> AnalysisResult:
+    """Analyze a lead within the policy's budget. Returns the result with `attempts` set."""
+    result, attempts = run_with_retry(
+        lambda feedback: analyze_lead(
+            client, message=message, company=company, extra_messages=feedback
+        ),
+        policy,
+        sleep=sleep,
+        clock=clock,
+        rng=rng,
+    )
+    return replace(result, attempts=attempts)

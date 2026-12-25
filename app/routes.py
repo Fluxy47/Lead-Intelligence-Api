@@ -5,16 +5,28 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_session
 from app.db.models import LeadAnalysisRecord
+from app.knowledge.provider import get_embedder
+from app.knowledge.search import Embedder
 from app.llm.analyzer import CompletionClient
 from app.llm.provider import get_llm_client
-from app.schemas import ErrorResponse, LeadAnalysisResponse, LeadRequest, LeadResponse
+from app.schemas import (
+    AnswerSource,
+    AskRequest,
+    AskResponse,
+    ErrorResponse,
+    LeadAnalysisResponse,
+    LeadRequest,
+    LeadResponse,
+)
 from app.services import analysis as analysis_service
+from app.services import assistant as assistant_service
 from app.services import leads as lead_service
 
-router = APIRouter(tags=["leads"])
+router = APIRouter()
 
 SessionDep = Annotated[Session, Depends(get_session)]
 LLMDep = Annotated[CompletionClient, Depends(get_llm_client)]
+EmbedderDep = Annotated[Embedder, Depends(get_embedder)]
 
 
 def _to_analysis(record: LeadAnalysisRecord | None) -> LeadAnalysisResponse | None:
@@ -31,6 +43,7 @@ def _to_analysis(record: LeadAnalysisRecord | None) -> LeadAnalysisResponse | No
 
 @router.post(
     "/lead",
+    tags=["leads"],
     response_model=LeadResponse,
     status_code=201,
     responses={
@@ -53,4 +66,30 @@ def create_lead(request: Request, lead: LeadRequest, session: SessionDep, llm: L
         received_at=row.received_at,
         analysis_status="succeeded" if analysis else "failed",
         analysis=analysis,
+    )
+
+
+@router.post(
+    "/ask",
+    response_model=AskResponse,
+    tags=["assistant"],
+    responses={503: {"model": ErrorResponse, "description": "Search or LLM is unavailable"}},
+)
+def ask(request: Request, body: AskRequest, session: SessionDep, llm: LLMDep, embedder: EmbedderDep):
+    """Answer a question from the company documents, with sources."""
+    result = assistant_service.ask(
+        session, embedder, llm, body.question, request_id=request.state.request_id
+    )
+    return AskResponse(
+        answered=result.answered,
+        answer=result.answer,
+        sources=[
+            AnswerSource(
+                number=number,
+                document=passage.path,
+                section=passage.heading,
+                excerpt=passage.content[:300],
+            )
+            for number, passage in result.sources
+        ],
     )

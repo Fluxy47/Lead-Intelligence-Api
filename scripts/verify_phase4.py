@@ -9,7 +9,7 @@ from dotenv import dotenv_values
 from sqlalchemy.engine import make_url
 
 from scripts import backup
-from scripts.checks import check, finish
+from scripts.checks import check, finish, require_database
 from scripts.setup_local import ENV, ENV_ADMIN
 
 MANUAL_COUNTS = """
@@ -70,6 +70,7 @@ def check_permissions() -> None:
 
 def main() -> None:
     """Run every check and print a summary."""
+    require_database()
     tests = subprocess.run([sys.executable, "-m", "pytest", "-q"], capture_output=True, text=True)
     check("pytest", tests.returncode == 0, (tests.stdout.strip().splitlines() or ["no output"])[-1])
 

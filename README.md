@@ -1,6 +1,6 @@
 # Lead Intelligence API
 
-A FastAPI service that validates, scores and stores inbound sales leads, using an LLM for scoring, fronted by an n8n workflow that handles routing, failure logging and Slack alerts. Built as the foundation for a larger AI-automation pipeline: later stages add RAG company research and agentic outreach drafting. This service is the entry point every one of them calls.
+A FastAPI service that validates, scores and stores inbound sales leads, and answers questions about the company from its own documents. An n8n workflow in front of it handles routing, failure logging and Slack alerts. A later stage adds an agent that drafts outreach and waits for human approval.
 
 ## What it does
 
@@ -13,6 +13,8 @@ A FastAPI service that validates, scores and stores inbound sales leads, using a
 - If the LLM fails, the lead is still saved and returned with `analysis_status: "failed"`
 
 Errors return a consistent JSON shape regardless of cause.
+
+`POST /ask` answers questions from the documents in `knowledge/`. It combines vector and keyword search in PostgreSQL, answers with an LLM, checks every citation in code, and says so when the documents don't contain the answer. See [the phase 5 report](docs/phase-5-rag.md).
 
 ## Architecture
 
@@ -219,7 +221,7 @@ When the database itself is down, Slack is the only record of the failure. That 
 
 ## Tech stack
 
-FastAPI, Groq (gpt-oss-120b), Pydantic, SQLAlchemy 2 (psycopg 3), Alembic, PostgreSQL 16 + pgvector, Docker Compose, n8n, Slack, pytest + TestClient, python-dotenv
+FastAPI, Groq (gpt-oss-120b), Ollama (nomic-embed-text), Pydantic, SQLAlchemy 2 (psycopg 3), Alembic, PostgreSQL 16 + pgvector, Docker Compose, n8n, Slack, pytest + TestClient, python-dotenv
 
 ## Roadmap
 
@@ -231,8 +233,8 @@ Part of a 9-week build.
 | 2    | n8n production patterns + Postgres foundations | Done   |
 | 3    | LLM APIs: structured output, retry-on-invalid  | Done   |
 | 4    | Postgres depth + pgvector readiness            | Done   |
-| 5    | RAG foundations                                | Next   |
-| 6    | RAG evaluation                                 |        |
+| 5    | RAG foundations                                | Done   |
+| 6    | RAG evaluation                                 | Next   |
 | 7    | Tool calling, first agent loop                 |        |
 | 8    | Integration                                    |        |
 | 9    | Consolidation                                  |        |

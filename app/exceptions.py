@@ -24,3 +24,20 @@ class LowEffortMessageError(AppError):
             message="Message must contain meaningful content, not repeated characters.",
         )
 
+
+class AssistantUnavailableError(AppError):
+    def __init__(self):
+        super().__init__(
+            status_code=503,
+            error_code="ASSISTANT_UNAVAILABLE",
+            message="The assistant can't answer right now. Please try again later.",
+        )
+
+
+class KnowledgeBaseEmptyError(AppError):
+    def __init__(self):
+        super().__init__(
+            status_code=503,
+            error_code="KNOWLEDGE_BASE_EMPTY",
+            message="No documents have been loaded yet.",
+        )

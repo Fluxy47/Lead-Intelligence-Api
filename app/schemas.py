@@ -35,3 +35,17 @@ class ErrorResponse(BaseModel):
     error_code: str
     message: str
     details: list[FieldError] | None = None
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=3, max_length=500)
+
+class AnswerSource(BaseModel):
+    number: int
+    document: str
+    section: str
+    excerpt: str
+
+class AskResponse(BaseModel):
+    answered: bool
+    answer: str
+    sources: list[AnswerSource]

@@ -10,7 +10,6 @@ import uuid
 
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
-from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app import config
@@ -21,7 +20,7 @@ from app.llm.client import LLMClient
 from app.llm.exceptions import LLMError
 from app.llm.provider import get_llm_client
 from app.main import app
-from scripts.checks import check, finish
+from scripts.checks import check, finish, require_database
 
 STRONG = "We need a CRM for our 50-person sales team. Budget is 8k and we want to start next month."
 VAGUE = "Hi, just curious what services you offer in general."
@@ -88,10 +87,7 @@ def check_scored(client: TestClient, name: str, message: str) -> int | None:
 def main() -> None:
     """Run every check and print a summary."""
     logging.disable(logging.CRITICAL)
-    try:
-        engine.connect().close()
-    except OperationalError:
-        sys.exit("STOPPED: Postgres isn't reachable. Run: python -m scripts.local_db start")
+    require_database()
 
     print("Automated tests (fake LLM, test database)")
     tests = subprocess.run([sys.executable, "-m", "pytest", "-q"], capture_output=True, text=True)

@@ -3,3 +3,5 @@
 GRANT INSERT, SELECT ON leads, lead_analyses TO lead_api;
 GRANT INSERT, SELECT ON rejected_leads, failures TO n8n_logger;
 GRANT SELECT ON daily_digest TO n8n_logger;
+GRANT SELECT ON documents, document_chunks TO lead_api;
+GRANT INSERT, SELECT ON assistant_answers TO lead_api;

@@ -5,7 +5,7 @@ Everything that has to happen on the laptop is in this file. Work from top to bo
 - [ ] 1. Get the code
 - [ ] 2. Check your secrets
 - [ ] 3. Set up the database and run the checks
-- [ ] 4. Start n8n and the API
+- [ ] 4. Start n8n, Ollama and the API
 - [ ] 5. Slack
 - [ ] 6. Import the lead workflow and connect it
 - [ ] 7. Test the lead workflow
@@ -53,7 +53,18 @@ You want `10 of 10` and `7 of 7`. One check may say `[SKIP] n8n permissions` if 
 
 The backup check downloads the Postgres tools once, which can take a few minutes.
 
-## 4. Start n8n and the API
+## 4. Start n8n, Ollama and the API
+
+The assistant from phase 5 needs Ollama. If the laptop doesn't have it, install it from https://ollama.com/download and open it. Then load the documents and check:
+
+```powershell
+.venv\Scripts\python -m scripts.ingest_docs
+.venv\Scripts\python -m scripts.verify_phase5
+```
+
+The first run downloads a 274 MB model. It is small enough to run without a graphics card. You want `8 of 8`.
+
+Then start n8n and the API:
 
 ```powershell
 docker compose up -d

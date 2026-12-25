@@ -45,7 +45,9 @@ The two checks that compare scores depend on the model's judgement. If only one 
 | Stop it | `.venv\Scripts\python -m scripts.local_db stop` |
 | Run a query | `.venv\Scripts\python -m scripts.local_db sql "SELECT * FROM lead_analyses"` |
 | Change the Groq key | `.venv\Scripts\python -m scripts.groq_key` |
-| Run the checks again | `.venv\Scripts\python -m scripts.verify_phase3`, then `scripts.verify_phase4` |
+| Load the documents (open Ollama first) | `.venv\Scripts\python -m scripts.ingest_docs` |
+| Ask the assistant | `.venv\Scripts\python -m scripts.ask "your question"` |
+| Run the checks again | `.venv\Scripts\python -m scripts.verify_phase3`, then the same with `4` and `5` |
 | Update the database after new code | `.venv\Scripts\python -m scripts.setup_local` |
 
 The data is in `%LOCALAPPDATA%\lead-intelligence`, outside the project folder.
@@ -86,6 +88,7 @@ Remember this one for client work: "works on my machine" can come down to the pr
 | You see | Cause |
 | --- | --- |
 | `Postgres isn't reachable` | You restarted the PC. Run `.venv\Scripts\python -m scripts.local_db start` |
+| `Ollama isn't answering` | Open the Ollama app from the Start menu and run the command again |
 | `Another program is using port 5432` | Another Postgres is running. Close it, then run the command again |
 | `Missing required environment variable` | That line is empty in `.env` |
 | `password authentication failed` | The password in the URL doesn't match the database user |
