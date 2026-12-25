@@ -41,3 +41,40 @@ class KnowledgeBaseEmptyError(AppError):
             error_code="KNOWLEDGE_BASE_EMPTY",
             message="No documents have been loaded yet.",
         )
+
+
+class NotFoundError(AppError):
+    def __init__(self, what: str):
+        super().__init__(
+            status_code=404, error_code="NOT_FOUND", message=f"There is no {what} with this ID."
+        )
+
+
+class LeadNotReadyError(AppError):
+    def __init__(self, reason: str):
+        super().__init__(status_code=409, error_code="LEAD_NOT_READY", message=reason)
+
+
+class DraftExistsError(AppError):
+    def __init__(self):
+        super().__init__(
+            status_code=409,
+            error_code="DRAFT_EXISTS",
+            message="This lead already has a pending or approved draft.",
+        )
+
+
+class DraftAlreadyReviewedError(AppError):
+    def __init__(self):
+        super().__init__(
+            status_code=409,
+            error_code="DRAFT_ALREADY_REVIEWED",
+            message="This draft was already reviewed.",
+        )
+
+
+class ReviewAccessError(AppError):
+    def __init__(self):
+        super().__init__(
+            status_code=401, error_code="REVIEW_ACCESS_DENIED", message="The review token is wrong."
+        )

@@ -13,6 +13,7 @@ from sqlalchemy import (
     MetaData,
     Text,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -176,3 +177,58 @@ class AssistantAnswer(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
     )
+
+
+class OutreachDraft(Base):
+    """An email prepared by the agent, and the decision of the person who reviewed it."""
+
+    __tablename__ = "outreach_drafts"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'approved', 'rejected', 'failed')", name="status_valid"
+        ),
+        CheckConstraint(
+            "(status IN ('approved', 'rejected'))"
+            " = (reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL)",
+            name="decision_has_reviewer",
+        ),
+        CheckConstraint(
+            "(status = 'approved') = (final_subject IS NOT NULL AND final_body IS NOT NULL)",
+            name="approved_has_final_text",
+        ),
+        CheckConstraint(
+            "status = 'failed' OR (subject IS NOT NULL AND body IS NOT NULL)", name="has_text"
+        ),
+        Index(
+            "uq_outreach_drafts_open_lead",
+            "lead_id",
+            unique=True,
+            postgresql_where=text("status IN ('pending', 'approved')"),
+        ),
+        Index("ix_outreach_drafts_status_created_at", "status", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    draft_id: Mapped[uuid.UUID] = mapped_column(unique=True)
+    lead_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("leads.lead_id"))
+    status: Mapped[str] = mapped_column(Text)
+    subject: Mapped[str | None] = mapped_column(Text)
+    body: Mapped[str | None] = mapped_column(Text)
+    sources: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB)
+    warnings: Mapped[list[str] | None] = mapped_column(JSONB)
+    steps: Mapped[list[dict]] = mapped_column(JSONB)
+    model: Mapped[str] = mapped_column(Text)
+    prompt_version: Mapped[str] = mapped_column(Text)
+    llm_calls: Mapped[int] = mapped_column(Integer)
+    prompt_tokens: Mapped[int] = mapped_column(Integer)
+    completion_tokens: Mapped[int] = mapped_column(Integer)
+    latency_ms: Mapped[int] = mapped_column(Integer)
+    error_type: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    final_subject: Mapped[str | None] = mapped_column(Text)
+    final_body: Mapped[str | None] = mapped_column(Text)
+    reviewed_by: Mapped[str | None] = mapped_column(Text)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_note: Mapped[str | None] = mapped_column(Text)

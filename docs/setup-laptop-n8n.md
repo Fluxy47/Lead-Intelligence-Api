@@ -62,7 +62,11 @@ The assistant from phase 5 needs Ollama. If the laptop doesn't have it, install 
 .venv\Scripts\python -m scripts.verify_phase5
 ```
 
-The first run downloads a 274 MB model. It is small enough to run without a graphics card. You want `8 of 8`.
+The first run downloads a 274 MB model. It is small enough to run without a graphics card. You want `8 of 8`. Check the agent as well, which takes about two minutes:
+
+```powershell
+.venv\Scripts\python -m scripts.verify_phase7
+```
 
 Then start n8n and the API:
 
@@ -86,7 +90,7 @@ Skip this if your phase 2 Slack credential still works in n8n.
 
 ## 6. Import the lead workflow and connect it
 
-This replaces the version you tested in phase 2. The new one shows the score in Slack and waits 30 seconds instead of 10.
+This replaces the version you tested in phase 2. The new one shows the score in Slack, waits 30 seconds instead of 10, and starts the sales agent for good leads.
 
 1. Open http://localhost:5678.
 2. Open your old `lead-intake` workflow and unpublish (deactivate) it. Two live workflows can't share the webhook path `lead`.
@@ -99,11 +103,13 @@ This replaces the version you tested in phase 2. The new one shows the score in 
 | Postgres | `insert-rejected`, `insert-failed` | Host `leads_postgres`, port `5432`, database `lead_intelligence`, user `n8n_logger`, password: `N8N_LOGGER_PASSWORD` from `.env`, SSL off |
 | Slack (access token) | `Slack-Accepted`, `slack-rejected`, `slack-failed` | The `xoxb-` token |
 
+The Slack credential also belongs to `slack-draft-ready` and `slack-draft-failed`.
+
 If your `.env` is from phase 2 and lacks `WEBHOOK_SECRET` or `N8N_LOGGER_PASSWORD`, keep using the credentials already saved in n8n.
 
 The Postgres host is the container's name, not `localhost`. Inside a container, `localhost` means that container.
 
-If you use a different channel, change the channel ID in all three Slack nodes. Save, then publish (activate) the workflow.
+If you use a different channel, change the channel ID in all five Slack nodes. Save, then publish (activate) the workflow.
 
 ## 7. Test the lead workflow
 
@@ -116,11 +122,14 @@ curl.exe -i -X POST http://localhost:5678/webhook/lead -H "Content-Type: applica
 | Test | How | Expect |
 | --- | --- | --- |
 | Good lead | Command above | `201`, a score, Slack "Lead accepted" |
+| Strong lead | Use `lead_strong.json` | `201`, Slack "Lead accepted - HOT LEAD", and a little later "Draft ready for review" |
 | Throwaway email | Use `lead_disposable.json` | `400`, a `rejected_leads` row, Slack "Lead rejected" |
 | Malformed | Use `lead-invalid.json` | `422`, a `rejected_leads` row, Slack "Lead rejected" |
 | Wrong secret | Change `SECRET` | `403`, nothing saved |
 | LLM down | Put a wrong `GROQ_API_KEY` in `.env`, restart the API | `201` without a score, Slack "not scored" |
 | API down | Stop the API | `502`, a `failures` row, Slack "Upstream failure" |
+
+Then open http://localhost:8000/review on the laptop. The token is `REVIEW_TOKEN` in `.env`. Read the draft, change something and approve it.
 
 Put the right Groq key back afterwards, restart the API, and score the lead that was missed:
 
@@ -142,6 +151,7 @@ If `read-digest` says permission denied, run `.venv\Scripts\python -m scripts.se
 - Both workflows on the n8n canvas
 - A "Lead accepted" message with a score, a "Lead rejected" and an "Upstream failure"
 - The daily digest in Slack
+- "Draft ready for review" in Slack, and the review page with a draft
 
 Use made-up leads only, so no real person's data appears.
 
@@ -159,6 +169,11 @@ flowchart LR
   H -->|no response| PF[prep-failed]
   S -->|accepted| RA[respond-accepted]
   S -->|accepted| SA[Slack-Accepted]
+  S -->|accepted| WD{worth-a-draft}
+  WD -->|yes| CD[create-draft]
+  CD --> DO{draft-ok}
+  DO -->|yes| DR[slack-draft-ready]
+  DO -->|no| DF[slack-draft-failed]
   S -->|rejected| RR[respond-rejected]
   S -->|rejected| PR[prep-rejected]
   PR --> IR[insert-rejected]
@@ -178,6 +193,7 @@ flowchart LR
 | `respond-failed` | Status `502`, generic message | Internals aren't exposed |
 | `prep-rejected`, `prep-failed` | Code nodes that build the row to insert | Column names must match the table |
 | `insert-rejected`, `insert-failed` | Insert into `rejected_leads` / `failures`, map automatically, continue on error | A logging problem can't break the reply |
+| `worth-a-draft`, `create-draft`, `draft-ok` | Start the agent for scores of 50 or more. See [phase 8](phase-8-integration.md) | Runs after the caller has the answer |
 | Slack nodes | Post to the channel, continue on error | No personal data, only IDs, codes and scores |
 
 ## Daily digest workflow

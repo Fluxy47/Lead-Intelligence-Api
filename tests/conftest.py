@@ -1,4 +1,5 @@
 import hashlib
+import json
 import math
 import os
 import re
@@ -27,6 +28,7 @@ if not _db_name.endswith("_test"):
 # variables that are already set, so this beats the value in .env.
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["GROQ_API_KEY"] = "test-key-never-sent"
+os.environ["REVIEW_TOKEN"] = "test-review-token"
 
 
 @pytest.fixture(scope="session")
@@ -46,7 +48,7 @@ def clean_tables(migrated_database: None) -> None:
         connection.execute(
             text(
                 "TRUNCATE lead_analyses, leads, rejected_leads, failures, "
-                "documents, document_chunks, assistant_answers RESTART IDENTITY"
+                "documents, document_chunks, assistant_answers, outreach_drafts RESTART IDENTITY"
             )
         )
 
@@ -93,6 +95,49 @@ def fake_llm() -> Iterator[FakeLLM]:
     app.dependency_overrides[get_llm_client] = lambda: fake
     yield fake
     app.dependency_overrides.pop(get_llm_client, None)
+
+
+class FakeAgentLLM:
+    """Stands in for the agent's LLM. Plays back scripted tool calls, texts or errors."""
+
+    def __init__(self) -> None:
+        self.script: list = []
+        self.requests: list[dict] = []
+
+    def complete(self, messages, *, tools=None, temperature=0.0):
+        """Return the next scripted step. A (name, arguments) pair becomes a tool call."""
+        from app.llm.client import LLMResponse, ToolCall
+
+        self.requests.append(
+            {"messages": list(messages), "tools": [tool["function"]["name"] for tool in tools]}
+        )
+        step = self.script.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        calls = ()
+        if isinstance(step, tuple):
+            calls = (ToolCall(f"call-{len(self.requests)}", step[0], json.dumps(step[1])),)
+        return LLMResponse(
+            content="" if calls else step,
+            model="fake-model",
+            prompt_tokens=500,
+            completion_tokens=50,
+            latency_seconds=0.1,
+            provider_request_id="fake",
+            tool_calls=calls,
+        )
+
+
+@pytest.fixture(autouse=True)
+def fake_agent() -> Iterator[FakeAgentLLM]:
+    """Replace the agent's LLM in every test."""
+    from app.llm.provider import get_agent_client
+    from app.main import app
+
+    fake = FakeAgentLLM()
+    app.dependency_overrides[get_agent_client] = lambda: fake
+    yield fake
+    app.dependency_overrides.pop(get_agent_client, None)
 
 
 class FakeEmbedder:

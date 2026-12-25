@@ -8,6 +8,7 @@ from app.config import LOG_LEVEL
 from app.exceptions import AppError
 from app.schemas import ErrorResponse, FieldError
 from app.request_id import RequestIDMiddleware, setup_logging
+from app.outreach_routes import router as outreach_router
 from app.routes import router
 
 setup_logging(LOG_LEVEL)
@@ -17,6 +18,7 @@ logger = logging.getLogger("lead_api")
 app = FastAPI(title="Lead Intelligence API", version="0.2.0")
 app.add_middleware(RequestIDMiddleware)
 app.include_router(router)
+app.include_router(outreach_router)
 
 
 

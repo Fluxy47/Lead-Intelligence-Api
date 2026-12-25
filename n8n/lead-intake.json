@@ -492,6 +492,158 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2dc8ac50-0883-4df8-a93d-c564e53f7428",
+              "leftValue": "={{ ($json.body.analysis?.lead_score ?? 0) >= 50 && $json.body.analysis.recommended_action !== 'discard' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        -336
+      ],
+      "id": "1e5ab6c0-8e72-4152-817f-3e2ea82c62fd",
+      "name": "worth-a-draft"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://host.docker.internal:8000/leads/{{ $json.body.lead_id }}/draft",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 240000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        -336
+      ],
+      "id": "b20b88bc-f28c-4e87-b168-85e620125862",
+      "name": "create-draft",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fc0cf334-d96f-42f4-b015-1b1d36739650",
+              "leftValue": "={{ Number($json.statusCode) === 201 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        -336
+      ],
+      "id": "d829f512-a923-4c5f-b3ec-7099dadd060a",
+      "name": "draft-ok"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0CL5FUT4S1",
+          "mode": "id"
+        },
+        "text": "=Draft ready for review\n\ndraft_id: {{ $json.body.draft_id }}\nwarnings: {{ $json.body.warnings }}\nReview: http://localhost:8000/review",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1344,
+        -432
+      ],
+      "id": "a776d32a-1db0-4e21-9594-f0d4a0b505b3",
+      "name": "slack-draft-ready",
+      "webhookId": "0b7d4832-cf18-4d2a-961f-1a1e3205f12c",
+      "credentials": {
+        "slackApi": {
+          "id": "rfuRoqFt1CgYxrD1",
+          "name": "Slack account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0CL5FUT4S1",
+          "mode": "id"
+        },
+        "text": "=Draft could not be written\n\nlead_id: {{ $('HTTP Request').item.json.body.lead_id }}\nreason: {{ $json.body?.error_code ?? 'no response' }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1344,
+        -240
+      ],
+      "id": "1caea524-25dc-4358-97a2-440743f374f7",
+      "name": "slack-draft-failed",
+      "webhookId": "31a53b42-c1eb-42f8-84f8-7a4cf654b754",
+      "credentials": {
+        "slackApi": {
+          "id": "rfuRoqFt1CgYxrD1",
+          "name": "Slack account"
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "pinData": {},
@@ -540,6 +692,11 @@
           },
           {
             "node": "Slack-Accepted",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "worth-a-draft",
             "type": "main",
             "index": 0
           }
@@ -620,6 +777,54 @@
     "insert-failed": {
       "main": [
         []
+      ]
+    },
+    "worth-a-draft": {
+      "main": [
+        [
+          {
+            "node": "create-draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "create-draft": {
+      "main": [
+        [
+          {
+            "node": "draft-ok",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "slack-draft-failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "draft-ok": {
+      "main": [
+        [
+          {
+            "node": "slack-draft-ready",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "slack-draft-failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },

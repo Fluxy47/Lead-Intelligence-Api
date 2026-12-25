@@ -28,6 +28,7 @@ class AssistantResult:
     answer: str
     sources: list[tuple[int, Passage]]
     passages: list[Passage]
+    tokens: int
 
 
 def _log(session: Session, record: AssistantAnswer) -> None:
@@ -59,7 +60,7 @@ def ask(
         )
 
     try:
-        passages = search(session, embedder, question, limit=ASSISTANT_PASSAGES)
+        passages = search(session, embedder, question, limit=ASSISTANT_PASSAGES, mode="vector")
     except EmbeddingError as exc:
         logger.error("Assistant search failed: %s", exc)
         session.rollback()
@@ -91,4 +92,5 @@ def ask(
             completion_tokens=result.llm.completion_tokens,
         ),
     )
-    return AssistantResult(result.answered, result.text, sources, passages)
+    tokens = (result.llm.prompt_tokens or 0) + (result.llm.completion_tokens or 0)
+    return AssistantResult(result.answered, result.text, sources, passages, tokens)

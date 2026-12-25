@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review drafts</title>
+<style>
+  :root { --ink:#1d2430; --soft:#5b6675; --line:#d9dee6; --page:#f4f6f8; --card:#fff; --go:#17633f; --stop:#9c2f2f; --warn:#fff4d6; --warn-ink:#6b4a00; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--page); color:var(--ink); font:16px/1.5 system-ui, sans-serif; }
+  header, main { max-width:1040px; margin:0 auto; padding:20px; }
+  h1 { font-size:1.4rem; margin:0 0 12px; }
+  h2 { font-size:1.1rem; margin:0; }
+  h3 { font-size:.95rem; margin:18px 0 6px; }
+  form.access { display:flex; flex-wrap:wrap; gap:12px; align-items:end; }
+  label { display:block; font-size:.875rem; color:var(--soft); }
+  input, textarea, select { width:100%; font:1rem/1.5 system-ui, sans-serif; color:var(--ink); padding:9px 10px; border:1px solid #aeb7c4; border-radius:6px; background:#fff; }
+  textarea { min-height:300px; resize:vertical; }
+  button { font:inherit; font-weight:600; padding:10px 16px; border-radius:6px; border:1px solid transparent; background:var(--ink); color:#fff; cursor:pointer; }
+  button.approve { background:var(--go); } button.reject { background:#fff; color:var(--stop); border-color:var(--stop); }
+  button:disabled { opacity:.5; cursor:default; }
+  :focus-visible { outline:3px solid #4a83d4; outline-offset:2px; }
+  article { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:20px; margin-bottom:20px; }
+  .head { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .columns { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); gap:28px; }
+  .quote { white-space:pre-wrap; overflow-wrap:anywhere; margin:0; }
+  .soft { color:var(--soft); } .warnings { background:var(--warn); color:var(--warn-ink); border-radius:6px; padding:10px 14px; margin:14px 0 0; }
+  .warnings ul { margin:4px 0 0; padding-left:20px; }
+  details { border-top:1px solid var(--line); padding:8px 0; } summary { cursor:pointer; }
+  .actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; } .actions input { flex:1 1 200px; width:auto; }
+  #status { min-height:1.5em; margin:12px 0 0; }
+  @media (max-width:760px) { .columns { grid-template-columns:1fr; gap:4px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Review drafts</h1>
+  <form class="access" id="access">
+    <div><label for="reviewer">Your name</label><input id="reviewer" required minlength="2" maxlength="100" autocomplete="name"></div>
+    <div><label for="token">Review token</label><input id="token" type="password" required autocomplete="off"></div>
+    <div><label for="filter">Show</label><select id="filter"><option value="pending">Waiting for review</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></div>
+    <button>Load drafts</button>
+  </form>
+  <p id="status" role="status"></p>
+</header>
+<main id="drafts"></main>
+<script>
+const byId = (id) => document.getElementById(id);
+
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined && text !== null) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+async function call(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: { "Content-Type": "application/json", "X-Review-Token": byId("token").value },
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.message || "The request failed.");
+  return data;
+}
+
+function field(labelText, control) {
+  const label = el("label", labelText);
+  label.append(control);
+  return label;
+}
+
+function card(draft) {
+  const article = el("article");
+  const head = el("div", null, "head");
+  head.append(el("h2", draft.lead.company || draft.lead.name), el("span", `Score ${draft.lead.score ?? "-"}/100`));
+  article.append(head, el("p", `${draft.lead.name}, ${draft.lead.email}`, "soft"));
+
+  const columns = el("div", null, "columns");
+  const left = el("div");
+  left.append(el("h3", "Enquiry"), el("p", draft.lead.message, "quote"), el("h3", "Why this score"), el("p", draft.lead.reason || "-", "quote"));
+  left.append(el("h3", "Facts used"));
+  for (const source of draft.sources) {
+    const details = el("details");
+    details.append(el("summary", `${source.section} (${source.document})`), el("p", source.content, "quote"));
+    left.append(details);
+  }
+  const trace = el("details");
+  trace.append(el("summary", `What the agent did (${draft.steps.length} steps)`));
+  const list = el("ol");
+  for (const step of draft.steps) list.append(el("li", `${step.tool || "no tool"} ${step.tool === "submit_draft" ? "" : step.arguments || ""}`));
+  trace.append(list);
+  left.append(trace);
+
+  const right = el("div");
+  right.append(el("h3", "Email"));
+  const subject = el("input");
+  subject.value = draft.subject;
+  const body = el("textarea");
+  body.value = draft.body;
+  subject.disabled = body.disabled = draft.status !== "pending";
+  right.append(field("Subject", subject), field("Text", body));
+  if (draft.warnings.length) {
+    const box = el("div", null, "warnings");
+    box.append(el("strong", "Check these before you approve"));
+    const items = el("ul");
+    for (const warning of draft.warnings) items.append(el("li", warning));
+    box.append(items);
+    right.append(box);
+  }
+  if (draft.status === "pending") {
+    const actions = el("div", null, "actions");
+    const approve = el("button", "Approve", "approve");
+    const note = el("input");
+    note.placeholder = "Reason, needed to reject";
+    note.setAttribute("aria-label", "Reason for rejecting");
+    const reject = el("button", "Reject", "reject");
+    const decide = async (action, payload) => {
+      if (!byId("access").reportValidity()) return;
+      approve.disabled = reject.disabled = true;
+      try {
+        await call(`/drafts/${draft.draft_id}/${action}`, { method: "POST", body: JSON.stringify({ reviewer: byId("reviewer").value, ...payload }) });
+        await load(action === "approve" ? "Draft approved." : "Draft rejected.");
+      } catch (error) {
+        byId("status").textContent = error.message;
+        approve.disabled = reject.disabled = false;
+      }
+    };
+    approve.onclick = () => decide("approve", { subject: subject.value, body: body.value });
+    reject.onclick = () => {
+      if (note.value.trim().length < 3) { byId("status").textContent = "Write a short reason before you reject."; note.focus(); return; }
+      decide("reject", { note: note.value });
+    };
+    actions.append(approve, note, reject);
+    right.append(actions);
+  } else {
+    right.append(el("p", `${draft.status} by ${draft.reviewed_by}${draft.review_note ? `: ${draft.review_note}` : ""}`, "soft"));
+  }
+  columns.append(left, right);
+  article.append(columns);
+  return article;
+}
+
+async function load(message = "") {
+  try {
+    const drafts = await call(`/drafts?status=${byId("filter").value}`);
+    byId("drafts").replaceChildren(...drafts.map(card));
+    byId("status").textContent = `${message} ${drafts.length ? `${drafts.length} shown.` : "No drafts here."}`.trim();
+  } catch (error) {
+    byId("drafts").replaceChildren();
+    byId("status").textContent = error.message;
+  }
+}
+
+byId("access").addEventListener("submit", (event) => { event.preventDefault(); load(); });
+</script>
+</body>
+</html>

@@ -49,6 +49,15 @@ def write_from_example(target: Path, replacements: list[tuple[str, str]]) -> Non
     print(f"  created {target.name}")
 
 
+def add_review_token() -> None:
+    """Add the review token to a .env file from before phase 7."""
+    if dotenv_values(ENV).get("REVIEW_TOKEN"):
+        return
+    text = ENV.read_text(encoding="utf-8").rstrip()
+    ENV.write_text(f"{text}\n\nREVIEW_TOKEN={secrets.token_hex(24)}\n", encoding="utf-8")
+    print("  added REVIEW_TOKEN to .env")
+
+
 def create_settings() -> None:
     """Create the three settings files that are missing."""
     if ENV_POSTGRES.exists():
@@ -65,11 +74,12 @@ def create_settings() -> None:
     if ENV.exists():
         print("  kept .env")
         groq_key.ensure()
+        add_review_token()
     else:
         key = groq_key.ask()
         write_from_example(
             ENV,
-            [("<changeme>", secrets.token_hex(24)) for _ in range(3)]
+            [("<changeme>", secrets.token_hex(24)) for _ in range(4)]
             + [("<paste your Groq key>", key)],
         )
 

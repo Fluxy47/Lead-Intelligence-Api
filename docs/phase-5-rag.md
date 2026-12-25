@@ -66,7 +66,7 @@ flowchart TD
 ## Ideas to remember
 
 - **Search decides quality.** If the right passage isn't among the five, no LLM can answer correctly. When an answer is wrong, look at the passages first.
-- **Two searches are better than one.** Search by meaning finds "money back" when the document says "refund". Search by words finds exact terms such as "SOC 2". Each gives points by rank, and the points are added. This is called hybrid search with reciprocal rank fusion.
+- **Two searches can be better than one. Here they weren't.** Phase 6 measured it, and the assistant now searches by meaning only. The idea is still worth knowing. Search by meaning finds "money back" when the document says "refund". Search by words finds exact terms such as "SOC 2". Each gives points by rank, and the points are added. This is called hybrid search with reciprocal rank fusion.
 - **Citations are checked by code.** The LLM must write `[1]` after a fact. If the number is missing or doesn't exist, it has to try again.
 - **A real citation can still be misused.** The check proves the source exists, not that it supports the sentence. Phase 6 measures that.
 - **"I don't know" is a feature.** A made-up price costs a client more than a missing answer.

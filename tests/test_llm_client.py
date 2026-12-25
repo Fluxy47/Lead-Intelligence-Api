@@ -142,6 +142,24 @@ def test_rate_limit_without_header_has_no_retry_after():
     assert exc_info.value.retry_after is None
 
 
+def test_tool_calls_are_parsed_and_tools_are_sent():
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.update(json.loads(request.content))
+        body = ok_body(content=None, finish_reason="tool_calls")
+        body["choices"][0]["message"]["tool_calls"] = [
+            {"id": "c1", "type": "function", "function": {"name": "find", "arguments": "{}"}}
+        ]
+        return httpx.Response(200, json=body)
+
+    result = make_client(handler).complete(MESSAGES, tools=[{"type": "function"}])
+
+    assert [(call.id, call.name, call.arguments) for call in result.tool_calls] == [("c1", "find", "{}")]
+    assert result.content == ""
+    assert captured["tool_choice"] == "auto"
+
+
 def test_timeout_is_classified():
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("slow", request=request)

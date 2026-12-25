@@ -1,6 +1,6 @@
 # Lead Intelligence API
 
-A FastAPI service that validates, scores and stores inbound sales leads, and answers questions about the company from its own documents. An n8n workflow in front of it handles routing, failure logging and Slack alerts. A later stage adds an agent that drafts outreach and waits for human approval.
+A FastAPI service that validates, scores and stores inbound sales leads, and answers questions about the company from its own documents. An n8n workflow in front of it handles routing, failure logging and Slack alerts. For good leads, an agent researches the documents and drafts a reply, which a person must approve.
 
 ## What it does
 
@@ -15,6 +15,10 @@ A FastAPI service that validates, scores and stores inbound sales leads, and ans
 Errors return a consistent JSON shape regardless of cause.
 
 `POST /ask` answers questions from the documents in `knowledge/`. It combines vector and keyword search in PostgreSQL, answers with an LLM, checks every citation in code, and says so when the documents don't contain the answer. See [the phase 5 report](docs/phase-5-rag.md).
+
+`POST /leads/{lead_id}/draft` starts the sales agent. It can search and draft, but it has no way to approve or send. A person decides at `/review`, and the API, a token and database rules each enforce that. See [the phase 7 report](docs/phase-7-agent.md).
+
+The assistant is measured with 20 fixed questions. It went from 18/20 to 20/20 after the evaluation showed that keyword search was hiding the right passages. See [the phase 6 report](docs/phase-6-evaluation.md).
 
 ## Architecture
 
@@ -234,7 +238,7 @@ Part of a 9-week build.
 | 3    | LLM APIs: structured output, retry-on-invalid  | Done   |
 | 4    | Postgres depth + pgvector readiness            | Done   |
 | 5    | RAG foundations                                | Done   |
-| 6    | RAG evaluation                                 | Next   |
-| 7    | Tool calling, first agent loop                 |        |
-| 8    | Integration                                    |        |
-| 9    | Consolidation                                  |        |
+| 6    | RAG evaluation                                 | Done   |
+| 7    | Tool calling, first agent loop                 | Done   |
+| 8    | Integration                                    | Done   |
+| 9    | Consolidation                                  | Next   |

@@ -36,7 +36,7 @@ class LLMAuthError(LLMError):
 
 
 class LLMGenerationError(LLMError):
-    """400 json_validate_failed: the model broke the schema on this run. A new run can succeed."""
+    """400: the model produced broken JSON or a broken tool call. A new run can succeed."""
 
     retryable = True
 

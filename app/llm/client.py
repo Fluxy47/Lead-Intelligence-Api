@@ -25,6 +25,13 @@ from app.llm.exceptions import (
 
 
 @dataclass(frozen=True)
+class ToolCall:
+    id: str
+    name: str
+    arguments: str
+
+
+@dataclass(frozen=True)
 class LLMResponse:
     content: str
     model: str
@@ -32,6 +39,7 @@ class LLMResponse:
     completion_tokens: int | None
     latency_seconds: float
     provider_request_id: str | None
+    tool_calls: tuple[ToolCall, ...] = ()
 
 
 def _parse_retry_after(value: str | None) -> float | None:
@@ -56,7 +64,9 @@ def _raise_for_status(response: httpx.Response) -> None:
         raise LLMRateLimitError(detail, retry_after=retry_after)
     if status >= 500:
         raise LLMServerError(detail)
-    if status == 400 and "json_validate_failed" in response.text:
+    if status == 400 and (
+        "json_validate_failed" in response.text or "tool_use_failed" in response.text
+    ):
         raise LLMGenerationError(detail)
     raise LLMRequestError(detail)
 
@@ -86,9 +96,10 @@ class LLMClient:
 
     def complete(
         self,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         *,
         response_format: dict[str, Any] | None = None,
+        tools: list[dict[str, Any]] | None = None,
         temperature: float = 0.0,
     ) -> LLMResponse:
         payload: dict[str, Any] = {
@@ -99,6 +110,9 @@ class LLMClient:
         }
         if response_format is not None:
             payload["response_format"] = response_format
+        if tools is not None:
+            payload["tools"] = tools
+            payload["tool_choice"] = "auto"
 
         headers = {"Authorization": f"Bearer {self._api_key}"}
 
@@ -124,6 +138,10 @@ class LLMClient:
             choice = body["choices"][0]
             content = choice["message"].get("content")
             finish_reason = choice["finish_reason"]
+            tool_calls = tuple(
+                ToolCall(call["id"], call["function"]["name"], call["function"]["arguments"])
+                for call in choice["message"].get("tool_calls") or []
+            )
             usage = body.get("usage") or {}
             model = body.get("model", self._model)
             request_id = body.get("id")
@@ -132,16 +150,17 @@ class LLMClient:
                 f"Unexpected response body: {response.text[:200]}"
             ) from exc
 
-        if finish_reason != "stop":
+        if finish_reason not in ("stop", "tool_calls"):
             raise LLMIncompleteResponseError(f"Generation stopped early: finish_reason={finish_reason!r}")
-        if not content:
+        if not content and not tool_calls:
             raise LLMEmptyResponseError("Model returned empty content")
 
         return LLMResponse(
-            content=content,
+            content=content or "",
             model=model,
             prompt_tokens=usage.get("prompt_tokens"),
             completion_tokens=usage.get("completion_tokens"),
             latency_seconds=latency,
             provider_request_id=request_id,
+            tool_calls=tool_calls,
         )

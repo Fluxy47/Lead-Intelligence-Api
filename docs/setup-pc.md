@@ -47,7 +47,9 @@ The two checks that compare scores depend on the model's judgement. If only one 
 | Change the Groq key | `.venv\Scripts\python -m scripts.groq_key` |
 | Load the documents (open Ollama first) | `.venv\Scripts\python -m scripts.ingest_docs` |
 | Ask the assistant | `.venv\Scripts\python -m scripts.ask "your question"` |
-| Run the checks again | `.venv\Scripts\python -m scripts.verify_phase3`, then the same with `4` and `5` |
+| Measure the assistant | `.venv\Scripts\python -m scripts.evaluate search`, then `scripts.evaluate answers "what changed"` |
+| Review drafts | `.venv\Scripts\python -m uvicorn app.main:app`, then open http://127.0.0.1:8000/review |
+| Run the checks again | `.venv\Scripts\python -m scripts.verify_phase3`, then the same with `4`, `5` and `7` |
 | Update the database after new code | `.venv\Scripts\python -m scripts.setup_local` |
 
 The data is in `%LOCALAPPDATA%\lead-intelligence`, outside the project folder.
