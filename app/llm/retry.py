@@ -39,6 +39,7 @@ class RetryPolicy:
 
 
 def _feedback_messages(error: LLMInvalidOutputError) -> list[dict[str, str]]:
+    """Show the model its invalid answer and what was wrong with it."""
     return [
         {"role": "assistant", "content": error.raw_content},
         {
@@ -57,6 +58,7 @@ def _backoff_delay(
     error: LLMError,
     rng: Callable[[float, float], float],
 ) -> float:
+    """Return how long to wait: what the provider asked for, or a growing random time."""
     if isinstance(error, LLMRateLimitError) and error.retry_after is not None:
         return error.retry_after
     ceiling = min(policy.max_delay_seconds, policy.base_delay_seconds * 2 ** (failed_attempt - 1))

@@ -1,3 +1,5 @@
+"""Creates the app, connects the endpoints, and gives every error the same JSON shape."""
+
 import logging
 
 from fastapi import FastAPI, Request
@@ -24,12 +26,14 @@ app.include_router(outreach_router)
 
 @app.exception_handler(AppError)
 async def app_error_handler(request: Request, exc: AppError):
+    """Answer an expected error with its own status code."""
     body = ErrorResponse(error_code=exc.error_code, message=exc.message)
     return JSONResponse(status_code=exc.status_code, content=body.model_dump())
 
 
 @app.exception_handler(RequestValidationError)
 async def validation_error_handler(request: Request, exc: RequestValidationError):
+    """Answer a malformed request with 422 and the list of wrong fields."""
     details = [
         FieldError(
             field=".".join(str(part) for part in err["loc"] if part != "body"),
@@ -47,6 +51,7 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
 
 @app.exception_handler(Exception)
 async def unhandled_error_handler(request: Request, exc: Exception):
+    """Log a crash in full, and answer with a generic 500."""
     request_id = getattr(request.state, "request_id", "-")
     logger.exception(
         "Unhandled error on %s %s",

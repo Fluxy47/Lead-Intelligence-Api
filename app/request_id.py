@@ -1,3 +1,5 @@
+"""Gives every request an ID and writes it on each log line."""
+
 import logging
 import re
 import time
@@ -37,6 +39,7 @@ class RequestIDMiddleware:
         start = time.perf_counter()
 
         async def send_with_id(message: Message) -> None:
+            """Add the request ID header to the answer, and remember its status."""
             nonlocal status_code
             if message["type"] == "http.response.start":
                 status_code = message["status"]
@@ -58,6 +61,7 @@ class RequestIDMiddleware:
 
 class RequestIDFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
+        """Add the current request ID to a log record."""
         # An explicit extra={"request_id": ...} wins over the context value.
         if not hasattr(record, "request_id"):
             record.request_id = request_id_ctx.get()
@@ -65,6 +69,7 @@ class RequestIDFilter(logging.Filter):
 
 
 def setup_logging(level: int | str = logging.INFO) -> None:
+    """Set the log format and level for the whole app."""
     handler = logging.StreamHandler()
     handler.addFilter(RequestIDFilter())
     handler.setFormatter(

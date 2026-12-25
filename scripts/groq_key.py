@@ -53,11 +53,11 @@ def ask() -> str:
 
 
 def save(key: str) -> None:
-    """Replace the key line in .env."""
+    """Replace the key line in .env, or add it if there is none."""
     text = ENV.read_text(encoding="utf-8")
-    ENV.write_text(
-        re.sub(r"(?m)^GROQ_API_KEY=.*$", f"GROQ_API_KEY={key}", text), encoding="utf-8"
-    )
+    line = f"GROQ_API_KEY={key}"
+    changed, count = re.subn(r"(?m)^\s*GROQ_API_KEY\s*=.*$", line, text)
+    ENV.write_text(changed if count else f"{text.rstrip()}\n\n{line}\n", encoding="utf-8")
     print("  Saved in .env")
 
 

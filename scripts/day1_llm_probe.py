@@ -18,6 +18,7 @@ TIMEOUT_SECONDS = 30.0
 
 
 def main() -> None:
+    """Send one raw request and print everything that comes back."""
     api_key = os.environ["GROQ_API_KEY"]
 
     payload = {

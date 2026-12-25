@@ -1,3 +1,5 @@
+"""Expected errors. app/main.py turns each one into a JSON answer with its status code."""
+
 class AppError(Exception):
     """Base class for expected, business-level errors."""
 

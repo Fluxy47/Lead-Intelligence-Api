@@ -28,13 +28,15 @@ flowchart TD
 | File | What is in it | Why it exists |
 | --- | --- | --- |
 | `app/agent/tools.py` | The three tools, the draft check, and the reviewer warnings | This is everything the agent can do. What isn't here is impossible for it |
-| `app/agent/runner.py` | The prompt and the loop, at most 7 steps | An agent without a limit can run and cost money forever |
+| `app/agent/runner.py` | The prompt and the loop, at most 7 steps and about 150 seconds | An agent without a limit can run and cost money forever |
 | `app/services/outreach.py` | Creates drafts, and records a person's decision | The only code that can approve |
 | `app/outreach_routes.py` | The endpoints for drafts and review | Review needs a token |
 | `app/static/review.html` | The review page | A person sees the enquiry, the email, the facts used and the warnings side by side |
 | `migrations/versions/a92f6b0e4d77_add_outreach_drafts.py` | Table `outreach_drafts` with its safety rules | The database enforces the approval too |
 | `scripts/verify_phase7.py` | Eight checks with real Groq | Proves it on your machine |
 | `tests/test_outreach.py` | Tests for the agent and the approval | Covers bad drafts, endless loops, outages, missing tokens and double decisions |
+
+Step by step: Journeys 3 and 4 in the [code guide](code-guide.md#journey-3-the-agent-writes-a-draft).
 
 ## Files changed
 
@@ -78,17 +80,21 @@ This is the answer to "how do you stop the AI from acting on its own?"
    .venv\Scripts\python -m scripts.local_db sql "SELECT status, llm_calls, prompt_tokens, jsonb_path_query_array(steps, '$[*].tool') AS tools, warnings FROM outreach_drafts ORDER BY id DESC LIMIT 5"
    ```
 
-## A bug found by reviewing a real draft
+## Two bugs found by reviewing a real draft
 
 The first real draft refused the fake 90% discount, and the warning box flagged it. But the email contained notes such as "(source 1)", which no customer should see. The check only looked for `[1]`, and the model wrote it in another way.
 
 The fix has two parts: the prompt now forbids it, and the code sends such a draft back to the agent. The prompt makes the mistake rarer. Only the code makes sure of it. The draft also listed discounts that didn't fit the lead, so the prompt now says to mention only those that apply (prompt `v2`).
 
+The same draft had a worse mistake: "have the system ready within 4 weeks". The 4 weeks came from a case study about another client, and the agent turned it into a promise. No check caught it, because the number really was in the cited documents. The code now warns about every time that isn't in the documents, or that comes only from a case study, and the prompt says that case studies are never promises (prompt `v3`).
+
+**The lesson:** "the number is in the sources" doesn't mean "the sentence is true". That is why a person reads every draft.
+
 ## Questions
 
 1. **What is the difference between RAG and an agent?** RAG follows fixed steps. An agent chooses its next step from the tools it has.
 2. **How do you make sure it can't send something wrong?** It can't send at all. A person approves, and the API, the token and the database each enforce that.
-3. **What if it gets stuck?** It has at most 7 steps. In the last two it only gets the tool to hand in the draft. After that the run counts as failed and is logged.
+3. **What if it gets stuck?** It has at most 7 steps. In the last two it only gets the tool to hand in the draft. After that, or after 150 seconds, the run counts as failed and is logged.
 4. **What does one draft cost?** `prompt_tokens` and `completion_tokens` are stored for each draft. Multiply them by the provider's prices.
 5. **Why not use LangChain or LangGraph?** The loop is about 60 lines, and writing it shows how it works. For many agents or long-running steps, a framework can save work.
 

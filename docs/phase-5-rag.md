@@ -22,11 +22,8 @@ flowchart TD
   subgraph answer["For every question"]
     Q[Question] --> E2[Embed with Ollama]
     E2 --> V[Search by meaning]
-    Q --> K[Search by words]
     P --> V
-    P --> K
-    V --> F[Combine the rankings, keep the best 5]
-    K --> F
+    V --> F[Keep the best 5]
     F --> L[LLM answers from those 5 only]
     L --> X{Are the citations real?}
     X -->|no| L
@@ -34,11 +31,13 @@ flowchart TD
   end
 ```
 
+The app searches by meaning only. Search by words exists too, for comparison in phase 6.
+
 ## Files added
 
 | File | What is in it | Why it exists |
 | --- | --- | --- |
-| `knowledge/*.md` | 8 documents, 41 sections | The company's facts |
+| `knowledge/*.md` | 8 documents, 41 sections: overview, services, pricing, project process, support, security, contracts and case studies | The company's facts. `knowledge/README.md` isn't loaded |
 | `app/knowledge/chunking.py` | Splits a document at its headings | A search result should be one topic, not a whole file |
 | `app/knowledge/embeddings.py` | Turns text into 768 numbers with Ollama | Texts with a similar meaning get similar numbers, so they can be compared |
 | `app/knowledge/ingest.py` | Split, embed, store. Skips unchanged files | Reloading is quick, and a failure never loses the old version |
@@ -52,6 +51,8 @@ flowchart TD
 | `scripts/ask.py` | Asks a question and shows the passages that were found | The best way to see RAG working |
 | `scripts/verify_phase5.py` | Eight checks | Proves it on your machine |
 | `tests/test_knowledge.py` | 27 tests | Covers splitting, loading, search, citations and failures |
+
+Step by step: Journeys 2 and 5 in the [code guide](code-guide.md#journey-2-a-question-to-the-assistant).
 
 ## Files changed
 

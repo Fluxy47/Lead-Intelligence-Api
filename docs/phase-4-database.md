@@ -30,6 +30,14 @@ flowchart LR
 | `scripts/checks.py` | Prints PASS and FAIL | Shared by both verify scripts |
 | `tests/test_digest.py` | Tests for the digest and rescoring | Covers ranking, old leads, rescored leads and personal data |
 
+## How it works
+
+**The digest.** The view `daily_digest` first collects the leads of the last 24 hours, each with its newest analysis. From that it counts leads, hot leads (80 or more) and unscored ones, and builds a list of up to 10 leads with 50 points or more. n8n reads this one row, a Code node turns it into text, and Slack shows it. If the database can't be read, Slack gets a warning, because silence would look like "no leads".
+
+**The restore drill.** `scripts/backup.py` counts the rows of every table and calculates a checksum. Then it saves a backup, creates a second database, restores into it, calculates again and compares. At the end the second database is deleted.
+
+**Rescoring.** `scripts/rescore_failed.py` looks for leads whose newest analysis isn't `succeeded` and sends up to 20 of them through the normal scoring.
+
 ## Files changed
 
 | File | Change |

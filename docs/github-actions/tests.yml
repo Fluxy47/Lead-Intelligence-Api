@@ -1,0 +1,28 @@
+name: tests
+
+on: [push, pull_request]
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: lead_admin
+          POSTGRES_PASSWORD: only-for-this-test-run
+          POSTGRES_DB: lead_intelligence_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U lead_admin -d lead_intelligence_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://lead_admin:only-for-this-test-run@127.0.0.1:5432/lead_intelligence_test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q

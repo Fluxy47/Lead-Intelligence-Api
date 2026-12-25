@@ -1,4 +1,4 @@
-# Laptop checklist
+# Laptop guide: from `git pull` to a running project
 
 Everything that has to happen on the laptop is in this file. Work from top to bottom and tick things off.
 
@@ -12,9 +12,23 @@ Everything that has to happen on the laptop is in this file. Work from top to bo
 - [ ] 8. Import the daily digest
 - [ ] 9. Take screenshots for the case study
 
+After the first time, you only need [Every day](#every-day).
+
 **What is already tested:** both workflows ran in n8n 2.39.10 against the real API and Postgres, including when things break. Groq and Slack were stand-ins in those runs. Real Groq is confirmed on the PC, so what you are proving here is real Slack and your own n8n.
 
+**The upgrade itself was rehearsed too:** a copy in the state of phase 2, with old `.env` files, an old database and an old lead, was updated with exactly these steps. Old leads, passwords and the n8n login kept working. Docker was simulated in that rehearsal.
+
 Run all commands in PowerShell, in the project folder.
+
+## Before you start
+
+| You need | Check it with | If it's missing |
+| --- | --- | --- |
+| Git | `git --version` | https://git-scm.com/downloads |
+| Python 3.11 or newer | `py --version` | https://www.python.org/downloads |
+| Docker Desktop, running | `docker info` | Start it from the Start menu |
+| Ollama | `ollama --version` | https://ollama.com/download |
+| About 3 GB of free disk space | File Explorer | Docker images, the Python packages and the embedding model need room |
 
 ## 1. Get the code
 
@@ -25,13 +39,20 @@ git pull
 
 If `git status` lists changed files, save them first with `git stash`, then pull. `git pull` never touches your `.env` files.
 
+**No copy on this laptop yet?** Then use this, and skip step 2, because step 3 creates all secrets:
+
+```powershell
+git clone https://github.com/Fluxy47/Lead-Intelligence-Api.git
+cd Lead-Intelligence-Api
+```
+
 If git says "dubious ownership", run the `git config --global --add safe.directory ...` line it prints.
 
 ## 2. Check your secrets
 
 Your old `.env`, `.env.admin` and `.env.postgres` should still be here, because git ignores them.
 
-- Open `.env` and check that `GROQ_API_KEY` has a real key. A separate key for the laptop is best, so you can delete one without breaking the other. Get it at https://console.groq.com under **API Keys**.
+- Your Groq key doesn't have to be in `.env` yet. Step 3 tests it, and asks you if it is missing or wrong. A separate key for the laptop is best, so you can delete one without breaking the other. Get it at https://console.groq.com under **API Keys**.
 - The laptop's database passwords are different from the PC's. That is fine, because each machine has its own database.
 - Never copy secrets through git or chat. Use a password manager such as Bitwarden.
 
@@ -46,6 +67,16 @@ py -m venv .venv
 .venv\Scripts\python -m scripts.verify_phase3
 .venv\Scripts\python -m scripts.verify_phase4
 ```
+
+What each line does:
+
+| Command | What it does |
+| --- | --- |
+| `py -m venv .venv` | Makes a fresh Python environment. Don't use an old `venv` folder |
+| `pip install` | Installs the packages |
+| `setup_local --docker` | Creates missing secrets, starts Postgres, updates the tables, sets the users' rights |
+| `verify_phase3` | Tests, then real scoring with Groq (4 calls) |
+| `verify_phase4` | Digest, rights, indexes, backup and pgvector |
 
 Always add `--docker` to `setup_local` on the laptop. It keeps existing `.env` files and creates only the missing ones.
 
@@ -154,6 +185,48 @@ If `read-digest` says permission denied, run `.venv\Scripts\python -m scripts.se
 - "Draft ready for review" in Slack, and the review page with a draft
 
 Use made-up leads only, so no real person's data appears.
+
+# Every day
+
+After the laptop was off:
+
+1. Open Docker Desktop and Ollama, and wait until both run. Postgres and n8n start by themselves with Docker.
+2. Start the API and leave the window open:
+   ```powershell
+   .venv\Scripts\python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+   ```
+3. n8n is at http://localhost:5678, the review page at http://localhost:8000/review, and all endpoints at http://localhost:8000/docs.
+
+After pulling new code:
+
+```powershell
+git pull
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m scripts.setup_local --docker
+.venv\Scripts\python -m scripts.ingest_docs
+```
+
+If a file in `n8n/` changed, import that workflow again and unpublish the old one.
+
+# If something goes wrong
+
+| You see | Cause and fix |
+| --- | --- |
+| `STOPPED: Docker isn't running` | Open Docker Desktop and wait until it says it is running |
+| `Postgres refused the admin password` | `.env.postgres` and `.env.admin` don't match the existing database. Put the old password back into both. If you don't need the old data: `docker compose down`, then `docker volume ls` to find the volume that ends in `leads_pg_data`, delete that one with `docker volume rm NAME`, and run step 3 again. **This deletes all leads on the laptop** |
+| `port is already allocated` or `Another program is using port 5432` | Another Postgres is running. Stop it, or restart the laptop |
+| `STOPPED: Ollama isn't answering` | Open the Ollama app and run the command again |
+| `LLMAuthError` | `.venv\Scripts\python -m scripts.groq_key` |
+| `LLMRateLimitError` | Groq's limit. Wait a minute, or until tomorrow |
+| n8n: `ECONNREFUSED` in `HTTP Request` | The API isn't running, or was started without `--host 0.0.0.0` |
+| n8n: `insert-rejected` can't connect | The host must be `leads_postgres`, not `localhost` |
+| n8n: permission denied | Run `setup_local --docker` again |
+| Slack: `not_in_channel` | Type `/invite @Lead Alerts` in the channel |
+| Slack: `invalid_auth` | Copy the bot token again. It starts with `xoxb-` |
+| The webhook answers `404` | The workflow isn't published. For tests in the editor the address is `/webhook-test/lead` |
+| `401` on the review page | Wrong token, or the API was started before `setup_local` added it. Restart the API |
+
+More error names are explained in the [issue register](ISSUES.md#where-to-look-when-something-breaks).
 
 # Reference
 

@@ -1,3 +1,5 @@
+"""Connects Alembic to our models and to the database address."""
+
 import os
 from logging.config import fileConfig
 from pathlib import Path
@@ -20,6 +22,7 @@ target_metadata = Base.metadata
 
 
 def get_url() -> str:
+    """Return the admin database address."""
     url = config.get_main_option("sqlalchemy.url") or os.getenv("MIGRATIONS_DATABASE_URL")
     if not url:
         raise RuntimeError("MIGRATIONS_DATABASE_URL is not set (see .env.admin).")
@@ -27,6 +30,7 @@ def get_url() -> str:
 
 
 def run_migrations_offline() -> None:
+    """Print the SQL without connecting."""
     context.configure(
         url=get_url(),
         target_metadata=target_metadata,
@@ -39,6 +43,7 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
+    """Connect and run the migrations."""
     engine = create_engine(get_url(), poolclass=pool.NullPool)
     with engine.connect() as connection:
         context.configure(

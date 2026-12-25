@@ -12,6 +12,7 @@ SAMPLES = [
 
 
 def main() -> None:
+    """Score three sample leads and print the results."""
     client = LLMClient(
         api_key=config.GROQ_API_KEY,
         model=config.GROQ_MODEL,

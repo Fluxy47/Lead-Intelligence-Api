@@ -2,6 +2,7 @@
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -10,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from app.knowledge.search import Passage
 
 NAME_PLACEHOLDER = "{{name}}"
+CASE_STUDIES = "case-studies.md"
 
 
 def _tool(name: str, description: str, properties: dict[str, Any]) -> dict[str, Any]:
@@ -137,11 +139,14 @@ class Toolbox:
 
 
 _AMOUNT = re.compile(r"(?:[$€£]\s?\d[\d,]*(?:\.\d+)?|\d+(?:\.\d+)?\s?%)")
+_DURATION = re.compile(
+    r"\d+(?:\s?(?:to|-)\s?\d+)?[\s-]?(?:hour|(?:business |working )?day|week|month)s?\b", re.IGNORECASE
+)
 _CONTACT = re.compile(r"(?:https?://\S+|\b[\w.+-]+@[\w-]+\.[\w.-]+)")
 
 
 def find_warnings(draft: Draft, sources: list[Passage], message: str) -> list[str]:
-    """List prices, percentages and links that a reviewer must check by hand."""
+    """List prices, percentages, deadlines and links that a reviewer must check by hand."""
     source_text = " ".join(passage.content for passage in sources)
 
     def plain(value: str) -> str:
@@ -155,6 +160,23 @@ def find_warnings(draft: Draft, sources: list[Passage], message: str) -> list[st
         if amount not in known:
             origin = "only the lead mentioned it" if amount in from_lead else "it may be a calculation"
             warnings.append(f"{amount} isn't in the cited documents ({origin})")
+
+    def durations(value: str) -> list[str]:
+        """Find times such as '3 to 5 weeks', written in one consistent way."""
+        value = re.sub(r"[\u2010-\u2015]", "-", unicodedata.normalize("NFKC", value)).lower()
+        found = (re.sub(r"\s?(?:to|-)\s?(?=\d)", " to ", item) for item in _DURATION.findall(value))
+        return [re.sub(r"[\s-]+", " ", item).rstrip("s") + "s" for item in found]
+
+    def times_in(passages: list[Passage]) -> set[str]:
+        """Collect every time mentioned in these passages."""
+        return {item for passage in passages for item in durations(passage.content)}
+
+    rules = times_in([p for p in sources if p.path != CASE_STUDIES])
+    examples = times_in([p for p in sources if p.path == CASE_STUDIES])
+    for item in dict.fromkeys(durations(draft.body)):
+        if item not in rules:
+            origin = "from a case study, so it isn't a promise" if item in examples else "not in the cited documents"
+            warnings.append(f"'{item}' is {origin}")
     for contact in dict.fromkeys(plain(v) for v in _CONTACT.findall(draft.body)):
         if contact not in source_text:
             warnings.append(f"{contact} isn't in the cited documents")

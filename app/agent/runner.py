@@ -1,6 +1,8 @@
 """The agent loop: the LLM picks a tool, code runs it, the result goes back, until a draft is in."""
 
 import re
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -9,8 +11,9 @@ from app.llm.client import LLMResponse
 from app.llm.exceptions import LLMAnalysisFailedError
 from app.llm.retry import RetryPolicy, run_with_retry
 
-PROMPT_VERSION = "v2"
+PROMPT_VERSION = "v3"
 MAX_STEPS = 7
+MAX_SECONDS = 150
 RETRY_POLICY = RetryPolicy(max_attempts=3, deadline_seconds=45)
 
 SYSTEM_PROMPT = (
@@ -28,6 +31,8 @@ SYSTEM_PROMPT = (
     "there, say that the team will check it.\n"
     "- If the company doesn't offer what the lead wants, say so honestly.\n"
     "- Never promise discounts, deadlines or results that the documents don't promise.\n"
+    "- Case studies are examples from other clients. Never turn their results or project times "
+    "into a promise for this lead.\n"
     "- Mention a discount only if the lead clearly qualifies for it.\n"
     "- Give source numbers only in source_numbers, never in the email text.\n"
     "- End with one clear next step, and sign as 'The Tarnwick Automation team'.\n"
@@ -70,15 +75,20 @@ def run_agent(
     message: str,
     intent: str,
     action: str,
+    clock: Callable[[], float] = time.monotonic,
 ) -> AgentRun:
-    """Work until a draft is handed in, the LLM fails, or the step limit is reached. Never raises
+    """Work until a draft is handed in, the LLM fails, or the step or time limit is reached. Never raises
     for LLM errors: `draft` is None and `error_type` says why."""
     run = AgentRun(toolbox=Toolbox(workspace))
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": _enquiry(company, message, intent, action)},
     ]
+    started = clock()
     for step in range(1, MAX_STEPS + 1):
+        if clock() - started > MAX_SECONDS:
+            run.error_type = "TimeLimitReached"
+            return run
         last_chances = step >= MAX_STEPS - 1
         tools = [SUBMIT] if last_chances else [SEARCH, PREVIOUS, SUBMIT]
         try:

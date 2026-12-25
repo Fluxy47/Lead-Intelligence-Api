@@ -28,7 +28,23 @@ flowchart LR
 | `migrations/` | Alembic scripts that change the database step by step | You can rebuild or upgrade any copy of the database |
 | `sql/roles.sql` | Creates the `lead_api` and `n8n_logger` users | Each program gets its own login |
 | `sql/grants.sql` | What each user may do | n8n can't read customer data, and the API can't drop tables |
+| `migrations/versions/796bb568f85c_create_leads_rejected_leads_and_failures.py` | The first migration: three tables | The starting point of every copy of the database |
+| `migrations/env.py`, `alembic.ini` | Settings of Alembic, the migration tool | Tell it where the database and our models are |
+| `.env.admin.example`, `.env.postgres.example` | Templates for the admin settings | Admin access is kept apart from the API's access |
 | `tests/test_lead_persistence.py` | Checks what is really saved | A `201` is only true if the row exists |
+
+## How it works
+
+1. The `Webhook` node accepts only calls with the secret header.
+2. `HTTP Request` calls the API. "Never error" is on, so a `400` arrives as data and doesn't stop the workflow.
+3. `Switch` looks at the status code:
+   - `2xx`: answer the caller, tell Slack
+   - `400` or `422`: answer the caller, write a row into `rejected_leads`, tell Slack
+   - anything else, or no answer at all: answer `502`, write a row into `failures`, tell Slack
+4. The answer to the caller doesn't wait for Slack or the log tables.
+5. The API writes with the user `lead_api`, and n8n writes with `n8n_logger`. Each has only the rights in `sql/grants.sql`.
+
+Every node is explained in the [laptop guide](setup-laptop-n8n.md#reference).
 
 ## Ideas to remember
 

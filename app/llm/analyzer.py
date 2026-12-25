@@ -65,6 +65,7 @@ def _strip_tags(text: str) -> str:
 
 
 def build_messages(*, message: str, company: str | None) -> list[dict[str, str]]:
+    """Build the prompt: our rules as the system message, the lead as tagged data."""
     company_text = _strip_tags(company) if company else "not provided"
     user_content = (
         f"<company>{company_text}</company>\n"
@@ -77,6 +78,7 @@ def build_messages(*, message: str, company: str | None) -> list[dict[str, str]]
 
 
 def _summarize_errors(exc: ValidationError) -> str:
+    """Turn validation errors into one line that the LLM can act on."""
     parts = []
     for error in exc.errors():
         location = ".".join(str(part) for part in error["loc"]) or "<root>"

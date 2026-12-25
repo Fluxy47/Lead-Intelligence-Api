@@ -1,3 +1,5 @@
+"""The database tables as Python classes."""
+
 import uuid
 from datetime import datetime
 

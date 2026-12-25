@@ -1,3 +1,5 @@
+"""The endpoints for leads and for the assistant."""
+
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request

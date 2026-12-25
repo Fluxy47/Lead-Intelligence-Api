@@ -1,3 +1,5 @@
+"""The database connection pool and one session per request."""
+
 from collections.abc import Iterator
 
 from sqlalchemy import create_engine

@@ -1,5 +1,11 @@
 # Lead Intelligence API
 
+A demo project, built with AI-assisted development. The company in `knowledge/` is invented.
+
+**Start here:** [Code guide](docs/code-guide.md) | [Concepts](docs/concepts.md) | [Issue register](docs/ISSUES.md) | [All docs](docs/README.md)
+
+**Case studies:** [From enquiry to approved reply](docs/case-studies/1-lead-pipeline.md) | [An assistant that is measured](docs/case-studies/2-measured-assistant.md)
+
 A FastAPI service that validates, scores and stores inbound sales leads, and answers questions about the company from its own documents. An n8n workflow in front of it handles routing, failure logging and Slack alerts. For good leads, an agent researches the documents and drafts a reply, which a person must approve.
 
 ## What it does
@@ -241,4 +247,4 @@ Part of a 9-week build.
 | 6    | RAG evaluation                                 | Done   |
 | 7    | Tool calling, first agent loop                 | Done   |
 | 8    | Integration                                    | Done   |
-| 9    | Consolidation                                  | Next   |
+| 9    | Consolidation                                  | Done   |

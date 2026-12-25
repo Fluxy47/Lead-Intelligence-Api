@@ -26,6 +26,17 @@ Everything later depends on this split. n8n uses the status code to decide what 
 | `app/config.py` | Reads settings from `.env` | Secrets stay out of the code, and missing ones stop startup with a clear message |
 | `tests/test_leads.py` | Tests for each kind of answer | You can change code and know at once if you broke something |
 
+## How it works
+
+1. FastAPI checks the request against `LeadRequest` in `app/schemas.py`. Wrong data gets `422`, and no code of ours runs.
+2. The route calls `create_lead` in `app/services/leads.py`.
+3. The rules run one after the other. A broken rule raises an error from `app/exceptions.py`.
+4. `app/main.py` catches it and answers with the error's own status code, always as `error_code`, `message` and `details`.
+5. Anything unexpected is logged in full, but the caller only sees "Something went wrong on our side".
+6. `app/request_id.py` puts the same ID on every log line of this request and into the answer's header.
+
+The same path with all later phases included is Journey 1 in the [code guide](code-guide.md#journey-1-a-lead-arrives).
+
 ## Ideas to remember
 
 - **Validation and business rules are different.** `422` means "I can't read this". `400` means "I read it and I refuse it".

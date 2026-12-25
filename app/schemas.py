@@ -1,3 +1,5 @@
+"""The shape of every request and answer. FastAPI refuses requests that do not fit."""
+
 import uuid
 from datetime import datetime
 from typing import Literal

@@ -54,6 +54,7 @@ def _parse_retry_after(value: str | None) -> float | None:
 
 
 def _raise_for_status(response: httpx.Response) -> None:
+    """Turn an HTTP error from the provider into the matching error class."""
     status = response.status_code
     detail = f"Provider returned HTTP {status}: {response.text[:200]}"
 
@@ -91,6 +92,7 @@ class LLMClient:
         self._owns_http = http is None
 
     def close(self) -> None:
+        """Close the connection pool, if this client created it."""
         if self._owns_http:
             self._http.close()
 
@@ -102,6 +104,7 @@ class LLMClient:
         tools: list[dict[str, Any]] | None = None,
         temperature: float = 0.0,
     ) -> LLMResponse:
+        """Send one request and return the text or tool calls. Raises an LLMError on any failure."""
         payload: dict[str, Any] = {
             "model": self._model,
             "messages": messages,

@@ -131,6 +131,29 @@ def test_agent_cannot_run_forever(client, fake_agent, lead_id):
     assert (_rows()[0].status, _rows()[0].error_type) == ("failed", "StepLimitReached")
 
 
+def test_agent_stops_when_time_is_up(client, fake_agent, lead_id, monkeypatch):
+    monkeypatch.setattr("app.agent.runner.MAX_SECONDS", -1)
+    fake_agent.script = [SEARCH, SUBMIT]
+
+    assert client.post(f"/leads/{lead_id}/draft").status_code == 503
+    assert fake_agent.requests == []
+    assert _rows()[0].error_type == "TimeLimitReached"
+
+
+def test_logs_contain_no_email_address(client, fake_agent, lead_id, caplog):
+    caplog.set_level("INFO")
+    fake_agent.script = [SEARCH, SUBMIT]
+
+    client.post("/lead", json=LEAD)
+    client.post("/lead", json={**LEAD, "email": "sara@mailinator.com"})
+    client.post("/lead", json={**LEAD, "message": "aaaaaaaaaaaa"})
+    client.post(f"/leads/{lead_id}/draft")
+
+    assert "Lead created" in caplog.text
+    assert "sara@" not in caplog.text
+    assert "Sara" not in caplog.text
+
+
 def test_temporary_error_is_retried_and_a_bad_key_is_not(client, fake_agent, lead_id, monkeypatch):
     monkeypatch.setattr("random.uniform", lambda low, high: 0.0)
     fake_agent.script = [LLMServerError("503"), SEARCH, LLMAuthError("bad key")]
@@ -245,6 +268,26 @@ def test_review_list_shows_what_a_person_needs(client, draft_id):
     assert draft["lead"]["score"] == 85
     assert draft["sources"][0]["content"] == "The Growth package price is $6,800."
     assert client.get("/review").status_code == 200
+
+
+def test_warnings_catch_times_that_are_not_promised():
+    draft = Draft(
+        subject="Your project",
+        body="Hi {{name}}, " + "x" * 80
+        + " Setup takes 3\u20135\u202fweeks. We will be ready within 4 weeks and reply in 2 hours.",
+        source_numbers=[1, 2],
+    )
+    sources = [
+        Passage("services.md", "S", "H", "A standard setup takes 3 to 5 weeks.", 1.0),
+        Passage("case-studies.md", "C", "H", "The project took 4 weeks.", 1.0),
+    ]
+
+    warnings = find_warnings(draft, sources, "")
+
+    assert warnings == [
+        "'4 weeks' is from a case study, so it isn't a promise",
+        "'2 hours' is not in the cited documents",
+    ]
 
 
 def test_warnings_point_at_unproven_numbers_and_links():

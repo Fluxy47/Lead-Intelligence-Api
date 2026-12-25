@@ -1,3 +1,5 @@
+"""Reads all settings from the environment and .env. Other files import them from here."""
+
 import os
 
 from dotenv import load_dotenv
@@ -9,6 +11,7 @@ LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
 
 
 def _require(name: str) -> str:
+    """Return a setting, or stop at startup if it is missing."""
     value = os.getenv(name)
     if not value:
         raise RuntimeError(f"Missing required environment variable: {name}")

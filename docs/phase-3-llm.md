@@ -42,6 +42,16 @@ flowchart TD
 | `app/llm/analyzer.py` | The prompt, one call, and the check of the answer | One attempt, easy to test |
 | `app/llm/retry.py` | How often to retry and how long to wait | Retry rules live in one place |
 
+Three small scripts show how this code grew. They are good for learning, because each does one thing:
+
+| File | What it shows |
+| --- | --- |
+| `scripts/day1_llm_probe.py` | One raw call to Groq, and everything that comes back |
+| `scripts/day2_structured_probe.py` | How reliable three ways of getting JSON are |
+| `scripts/day3_analyze_probe.py` | The finished analyzer with three sample leads |
+
+And three test files: `tests/test_llm_client.py` (errors get the right name), `tests/test_llm_analyzer.py` (the prompt, and refusing bad answers) and `tests/test_llm_retry.py` (when to try again).
+
 ## Files added in this phase
 
 | File | What is in it | Why it exists |
@@ -55,6 +65,8 @@ flowchart TD
 | `scripts/setup_local.py` | Creates the settings files, database and users | Every machine is set up the same way |
 | `scripts/verify_phase3.py` | Sends real leads through Groq and Postgres and prints pass or fail | Unit tests use a fake LLM. This proves the real thing |
 | `tests/test_lead_analysis.py` | Tests for success, LLM failure and database failure | Proves a lead is never lost |
+
+The path through all these files, step by step, is Journey 1 in the [code guide](code-guide.md#journey-1-a-lead-arrives).
 
 ## Files changed
 

@@ -69,6 +69,7 @@ LEAD_MESSAGE = (
 
 
 def build_response_format(mode: str) -> dict | None:
+    """Return the request setting for one output mode."""
     if mode == "prompt_only":
         return None
     if mode == "json_object":
@@ -115,6 +116,7 @@ def run_once(client: httpx.Client, api_key: str, mode: str) -> tuple[str, str]:
 
 
 def main() -> None:
+    """Run every mode several times and count the failures."""
     api_key = os.environ["GROQ_API_KEY"]
 
     with httpx.Client(timeout=TIMEOUT_SECONDS) as client:
